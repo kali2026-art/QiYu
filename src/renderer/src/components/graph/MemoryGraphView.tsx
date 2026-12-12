@@ -25,6 +25,7 @@ import {
 } from '../../lib/memory-graph-demo'
 import GlassSelect from '../GlassSelect'
 import type { GlassSelectOption } from '../GlassSelect'
+import { CloseIcon, GraphNodesIcon, PlusIcon, RefreshIcon } from '../Icons'
 import AddMemoryDialog from './AddMemoryDialog'
 import { buildAssociation } from './association'
 import { GraphCanvas } from './GraphCanvas'
@@ -84,13 +85,15 @@ function ToolbarButton({
   title,
   onClick,
   disabled = false,
-  active = false
+  active = false,
+  accent = false
 }: {
-  label: string
+  label: React.ReactNode
   title: string
   onClick: () => void
   disabled?: boolean
   active?: boolean
+  accent?: boolean
 }): JSX.Element {
   return (
     <button
@@ -99,10 +102,12 @@ function ToolbarButton({
       title={title}
       onClick={onClick}
       disabled={disabled}
-      className={`interactive rounded-xl px-2.5 py-1 text-xs transition-colors duration-150 disabled:opacity-40 ${
-        active
-          ? 'glass-field text-ink'
-          : 'glass-field text-ink-secondary hover:text-ink'
+      className={`interactive inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 disabled:opacity-40 ${
+        accent
+          ? 'bg-[linear-gradient(138deg,#f6b36b,#df8640)] text-[#101624] shadow-[0_4px_14px_rgba(246,179,107,0.28)] hover:brightness-105'
+          : active
+            ? 'glass-field border-[rgba(246,179,107,0.45)] text-accent-deep'
+            : 'glass-field text-ink-secondary hover:text-ink'
       }`}
     >
       {label}
@@ -554,14 +559,22 @@ export default function MemoryGraphView({
 
   return (
     <div className="star-sea animate-fade-in flex h-full min-h-0 flex-col">
-      <header className="graph-header flex min-h-12 shrink-0 flex-wrap items-center gap-3 border-b border-line px-4 py-1.5">
-        <span aria-hidden="true" className="text-base text-accent-deep">
-          ◈
+      <header className="graph-header flex min-h-14 shrink-0 flex-wrap items-center gap-3 border-b border-line px-4 py-2">
+        <span
+          aria-hidden="true"
+          className="flex h-8 w-8 items-center justify-center rounded-xl border border-[rgba(246,179,107,0.32)] bg-[radial-gradient(circle_at_30%_25%,rgba(246,179,107,0.28),rgba(20,29,54,0.85))] text-accent shadow-[0_0_18px_rgba(246,179,107,0.18)]"
+        >
+          <GraphNodesIcon width={16} height={16} />
         </span>
-        <div className="flex min-w-0 items-center gap-2">
-          <div><p className="graph-eyebrow">MEMORY ATLAS</p><h2 className="serif truncate text-sm">记忆图谱</h2></div>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div>
+            <p className="graph-eyebrow">CELESTIAL MEMORY ATLAS</p>
+            <h2 className="serif truncate text-[15px] font-semibold tracking-wide text-ink">
+              记忆星海图谱
+            </h2>
+          </div>
           {demo && (
-            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] text-accent-deep">
+            <span className="rounded-full border border-[rgba(246,179,107,0.32)] bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent-deep">
               {DEMO_GRAPH_LABEL}
             </span>
           )}
@@ -569,7 +582,7 @@ export default function MemoryGraphView({
             <span className="text-[11px] text-ink-tertiary">刷新中…</span>
           )}
           {layoutBusy && (
-            <span className="text-[11px] text-ink-tertiary">布局计算中…</span>
+            <span className="text-[11px] text-accent">布局计算中…</span>
           )}
         </div>
 
@@ -582,24 +595,30 @@ export default function MemoryGraphView({
                 aria-label={mode === 'cluster' ? '人格棱体布局' : '力导向布局'}
                 aria-pressed={layoutMode === mode}
                 onClick={() => setLayoutMode(mode)}
-                className={`interactive rounded-lg px-2 py-1 text-[11px] transition-colors duration-150 ${
+                className={`interactive rounded-[9px] px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 ${
                   layoutMode === mode
-                    ? 'bg-[var(--surface-raised)] text-ink shadow-[var(--nm-out-xs)]'
+                    ? 'bg-[rgba(246,179,107,0.20)] text-accent-deep shadow-[inset_0_0_0_1px_rgba(246,179,107,0.34)]'
                     : 'text-ink-tertiary hover:text-ink'
                 }`}
               >
-                {mode === 'cluster' ? '人格棱体' : '力导向'}
+                {mode === 'cluster' ? '人格星团' : '力导向'}
               </button>
             ))}
           </div>
           <ToolbarButton
-            label="＋ 新增记忆"
+            accent
+            label={
+              <>
+                <PlusIcon width={13} height={13} strokeWidth={2.2} />
+                <span>新增记忆</span>
+              </>
+            }
             title="新增记忆"
             disabled={demo || pending || !dataset}
             onClick={() => setAddOpen(true)}
           />
           <ToolbarButton
-            label={demo ? '退出演示' : '演示数据'}
+            label={demo ? '退出演示' : '星海演示'}
             title={demo ? '退出演示数据' : '加载 1000+ 节点的演示数据'}
             active={demo}
             onClick={() => {
@@ -610,7 +629,7 @@ export default function MemoryGraphView({
             }}
           />
           <ToolbarButton
-            label="↻"
+            label={<RefreshIcon width={13} height={13} />}
             title="重新加载图谱"
             onClick={() => setReloadKey((value) => value + 1)}
           />
@@ -618,9 +637,10 @@ export default function MemoryGraphView({
             type="button"
             aria-label="关闭记忆图谱"
             onClick={onClose}
-            className="interactive rounded-lg px-2 py-0.5 text-xs text-ink-secondary hover:bg-accent-soft hover:text-ink"
+            className="glass-field interactive inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-ink-secondary hover:text-ink"
           >
-            关闭
+            <CloseIcon width={13} height={13} />
+            <span>关闭</span>
           </button>
         </div>
       </header>
@@ -676,7 +696,7 @@ export default function MemoryGraphView({
           size="xs"
         />
 
-        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-black/[0.035] p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-white/[0.03] p-1">
           {NODE_TYPE_ORDER.map((type: MemoryGraphNodeType) => {
             const active = filter.types.includes(type)
             return (
@@ -694,14 +714,18 @@ export default function MemoryGraphView({
                 }
                 className={`interactive flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] transition-colors duration-150 ${
                   active
-                    ? 'bg-[var(--surface-raised)] text-ink shadow-[var(--nm-out-xs)]'
-                    : 'text-ink-tertiary hover:bg-white/50 hover:text-ink'
+                    ? 'bg-white/[0.12] font-medium text-ink shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]'
+                    : 'text-ink-tertiary hover:bg-white/[0.06] hover:text-ink'
                 }`}
               >
                 <span
                   aria-hidden="true"
                   className={`inline-block h-1.5 w-1.5 shrink-0 ${type === 'episode' ? 'rotate-45 rounded-[1px]' : type === 'entity' ? 'rounded-[2px]' : 'rounded-full'}`}
-                  style={{ backgroundColor: NODE_COLOR[type], opacity: active ? 1 : 0.5 }}
+                  style={{
+                    backgroundColor: NODE_COLOR[type],
+                    boxShadow: active ? `0 0 8px ${NODE_COLOR[type]}` : 'none',
+                    opacity: active ? 1 : 0.45
+                  }}
                 />
                 {NODE_TYPE_LABEL[type]}
               </button>
@@ -767,25 +791,28 @@ export default function MemoryGraphView({
           )}
 
           {stats && (
-            <div className="graph-map-stats glass-soft pointer-events-none absolute right-4 top-4 rounded-2xl border border-white/50 px-3 py-2.5 text-[11px] leading-5 text-ink-secondary shadow-[0_8px_24px_rgba(91,67,45,0.08)]">
-              <p className="mb-1 text-[10px] font-medium tracking-wide text-ink-tertiary">
-                图谱概览
-              </p>
-              <div className="flex items-end gap-4">
+            <div className="graph-map-stats pointer-events-none absolute right-4 top-4 rounded-2xl px-3.5 py-3 text-[11px] leading-5 text-ink-secondary">
+              <div className="mb-1.5 flex items-center justify-between gap-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">
+                  图谱概览
+                </p>
+                <span className="h-1.5 w-1.5 rounded-full bg-accent shadow-[0_0_8px_#f6b36b]" />
+              </div>
+              <div className="flex items-end gap-5">
                 <p className="leading-4">
-                  <strong className="text-base font-semibold tabular-nums text-ink">
+                  <strong className="text-lg tabular-nums">
                     {stats.nodeCount}
                   </strong>{' '}
-                  节点
+                  <span className="text-[10px] text-ink-tertiary">节点</span>
                 </p>
                 <p className="leading-4">
-                  <strong className="text-base font-semibold tabular-nums text-ink">
+                  <strong className="text-lg tabular-nums">
                     {stats.edgeCount}
                   </strong>{' '}
-                  连线
+                  <span className="text-[10px] text-ink-tertiary">连线</span>
                 </p>
               </div>
-              <p className="mt-1.5 border-t border-line pt-1.5 text-[10px] text-ink-tertiary">
+              <p className="mt-2 border-t border-line pt-1.5 text-[10.5px] text-ink-secondary">
                 记忆 {stats.memoryCount}（核心 {stats.coreCount} · 细节{' '}
                 {stats.detailCount}）
                 <br />
@@ -793,7 +820,7 @@ export default function MemoryGraphView({
                 {stats.tripleCount}
               </p>
               {filterActive && (
-                <p className="mt-1 rounded-lg bg-accent-soft px-2 py-0.5 text-accent-deep">
+                <p className="mt-1.5 rounded-lg border border-[rgba(246,179,107,0.3)] bg-accent-soft px-2 py-0.5 text-accent-deep">
                   可见 {visibleNodeIds.size} · 隐藏 {hiddenCount}
                 </p>
               )}
@@ -838,7 +865,7 @@ export default function MemoryGraphView({
 
           <div
             title="时间流速：向后推演，细节记忆逐渐变淡，核心记忆不变"
-            className="graph-time glass-soft absolute bottom-4 left-1/2 z-10 flex w-80 max-w-[calc(100%-24px)] -translate-x-1/2 flex-col gap-1 rounded-2xl px-3 py-2"
+            className="graph-time absolute bottom-4 left-1/2 z-10 flex w-[340px] max-w-[calc(100%-24px)] -translate-x-1/2 flex-col gap-1.5 rounded-2xl px-3.5 py-2.5"
           >
             <div className="flex items-center gap-2">
               <button
@@ -846,7 +873,7 @@ export default function MemoryGraphView({
                 aria-label={playing ? '暂停时间' : '播放时间'}
                 title={playing ? '暂停时间' : '播放时间'}
                 onClick={handleTogglePlaying}
-                className="interactive flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs text-ink-secondary hover:text-ink"
+                className="glass-field interactive flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs text-accent hover:text-accent-deep"
               >
                 {playing ? '❚❚' : '▶'}
               </button>
@@ -858,9 +885,9 @@ export default function MemoryGraphView({
                 value={Math.round(simDays)}
                 aria-label="模拟时间（天）"
                 onChange={(event) => handleSimChange(Number(event.target.value))}
-                className="min-w-0 flex-1 cursor-pointer accent-[var(--accent)]"
+                className="min-w-0 flex-1 cursor-pointer accent-[#f6b36b]"
               />
-              <span className="w-14 shrink-0 text-right text-[11px] tabular-nums text-ink-secondary">
+              <span className="w-14 shrink-0 text-right text-[11px] font-medium tabular-nums text-accent-deep">
                 {simDays > 0 ? `+${Math.round(simDays)} 天` : '此刻'}
               </span>
               <button
@@ -869,15 +896,15 @@ export default function MemoryGraphView({
                 title="重置时间"
                 onClick={handleResetSim}
                 disabled={simDays === 0 && !playing}
-                className="interactive flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs text-ink-tertiary hover:text-ink disabled:opacity-30"
+                className="glass-field interactive flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs text-ink-secondary hover:text-ink disabled:opacity-30"
               >
                 ↺
               </button>
             </div>
             {simReadout !== null && (
-              <p className="flex items-center justify-between text-[11px] text-ink-tertiary">
-                <span>细节记忆平均还剩</span>
-                <span className="tabular-nums text-accent">{simReadout}%</span>
+              <p className="flex items-center justify-between text-[11px] text-ink-secondary">
+                <span>细节记忆星光留存</span>
+                <span className="font-semibold tabular-nums text-accent">{simReadout}%</span>
               </p>
             )}
           </div>

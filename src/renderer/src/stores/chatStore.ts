@@ -231,14 +231,56 @@ function patchMessage(
   }
 }
 
-function isBusy(state: ChatState): boolean {
-  return (
-    Object.keys(state.streams).length > 0 ||
-    Object.keys(state.imageProgress).length > 0
+function isConversationBusy(state: ChatState, conversationId: string): boolean {
+  return Boolean(
+    state.streams[conversationId] || state.imageProgress[conversationId]
   )
 }
 
+function isImageGenerationBusy(state: ChatState, conversationId: string): boolean {
+  return (
+    Object.keys(state.imageProgress).length > 0 ||
+    Boolean(state.streams[conversationId])
+  )
+}
+
+function resolveConversationProfile(
+  state: ChatState,
+  conversation: Conversation | null
+): ModelProfileView | null {
+  if (conversation && state.config) {
+    const matched = state.config.profiles.find(
+      (item) => item.id === conversation.profileId
+    )
+    if (matched) return matched
+  }
+  return state.activeProfile
+}
+
+function discardDraftImages(conversationId: string | undefined, images: ImageAttachment[]): void {
+  if (!conversationId || images.length === 0) return
+  for (const image of images) {
+    void window.api?.discardChatImage?.(conversationId, image.file)
+  }
+}
+
 let conversationSelectionVersion = 0
+
+interface PendingDelta {
+  messageId: string
+  delta: string
+}
+
+const pendingDeltas = new Map<string, PendingDelta>()
+let deltaFrameId: number | null = null
+
+function clearPendingDelta(conversationId: string): void {
+  pendingDeltas.delete(conversationId)
+  if (pendingDeltas.size === 0 && deltaFrameId !== null) {
+    cancelAnimationFrame(deltaFrameId)
+    deltaFrameId = null
+  }
+}
 
 const WALLPAPER_SAVE_DELAY = 240
 let wallpaperSaveTimer: ReturnType<typeof setTimeout> | null = null
@@ -294,31 +336,56 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (get().initialized) return
     set({ initialized: true })
 
-    window.api.onChatDelta(({ conversationId, messageId, delta }) => {
-      set((state) => {
-        const stream = state.streams[conversationId]
-        const content =
-          stream && stream.messageId === messageId
-            ? stream.content + delta
-            : delta
+    const flushDeltas = (): void => {
+      deltaFrameId = null
+      if (pendingDeltas.size === 0) return
+      const snapshot = Array.from(pendingDeltas.entries())
+      pendingDeltas.clear()
 
-        return {
-          streams: {
-            ...state.streams,
+      set((state) => {
+        let nextStreams = state.streams
+        let nextCurrent = state.current
+
+        for (const [conversationId, { messageId, delta }] of snapshot) {
+          const stream = nextStreams[conversationId]
+          const content =
+            stream && stream.messageId === messageId
+              ? stream.content + delta
+              : delta
+          nextStreams = {
+            ...nextStreams,
             [conversationId]: { messageId, content }
-          },
-          current:
-            state.current?.id === conversationId
-              ? patchMessage(state.current, messageId, (message) => ({
-                  ...message,
-                  content
-                }))
-              : state.current
+          }
+          if (nextCurrent?.id === conversationId) {
+            nextCurrent = patchMessage(nextCurrent, messageId, (message) => ({
+              ...message,
+              content
+            }))
+          }
         }
+
+        return { streams: nextStreams, current: nextCurrent }
       })
+    }
+
+    window.api.onChatDelta(({ conversationId, messageId, delta }) => {
+      const existing = pendingDeltas.get(conversationId)
+      if (existing && existing.messageId === messageId) {
+        existing.delta += delta
+      } else {
+        pendingDeltas.set(conversationId, { messageId, delta })
+      }
+      if (deltaFrameId === null) {
+        if (typeof window.requestAnimationFrame === 'function') {
+          deltaFrameId = window.requestAnimationFrame(flushDeltas)
+        } else {
+          flushDeltas()
+        }
+      }
     })
 
     window.api.onChatDone(({ conversationId, messageId, content }) => {
+      clearPendingDelta(conversationId)
       set((state) => {
         const streams = { ...state.streams }
         delete streams[conversationId]
@@ -347,6 +414,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     })
 
     window.api.onChatError(({ conversationId, messageId, code, message, content }) => {
+      clearPendingDelta(conversationId)
       const aborted = code === 'aborted'
 
       set((state) => {
@@ -514,6 +582,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return
     }
 
+    const prevId = get().current?.id
+    const prevDraftImages = get().draftImages
+    discardDraftImages(prevId, prevDraftImages)
+
     set((state) => ({
       conversations: [
         {
@@ -543,6 +615,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     const conversation = await window.api.getConversation(id)
     if (version !== conversationSelectionVersion) return
+    discardDraftImages(get().current?.id, get().draftImages)
     const stream = get().streams[id]
 
     set({
@@ -582,6 +655,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   deleteConversation: async (id) => {
     ++conversationSelectionVersion
+    clearPendingDelta(id)
     await window.api.deleteConversation(id)
 
     set((state) => {
@@ -1163,10 +1237,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  removeDraftImage: (id) =>
-    set((state) => ({
-      draftImages: state.draftImages.filter((image) => image.id !== id)
-    })),
+  removeDraftImage: (id) => {
+    const state = get()
+    const target = state.draftImages.find((image) => image.id === id)
+    if (target && state.current) {
+      void window.api?.discardChatImage?.(state.current.id, target.file)
+    }
+    set((prev) => ({
+      draftImages: prev.draftImages.filter((image) => image.id !== id)
+    }))
+  },
 
   openSettings: () => set({ settingsOpen: true, settingsTab: 'models' }),
   openAppearanceSettings: () => {
@@ -1191,7 +1271,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
 
     const state = get()
-    if (!state.activeProfile) {
+    if (!resolveConversationProfile(state, state.current)) {
       set({ settingsOpen: true })
       return
     }
@@ -1201,7 +1281,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       await get().createConversation()
       current = get().current
     }
-    if (!current || isBusy(get())) return
+    if (!current || isConversationBusy(get(), current.id)) return
 
     set({ draft: '', draftImages: [] })
 
@@ -1225,7 +1305,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   sendSticker: async (sticker) => {
     const state = get()
-    if (!state.activeProfile) {
+    if (!resolveConversationProfile(state, state.current)) {
       set({ settingsOpen: true })
       return
     }
@@ -1235,7 +1315,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       await get().createConversation()
       current = get().current
     }
-    if (!current || isBusy(get())) return
+    if (!current || isConversationBusy(get(), current.id)) return
 
     await runTurn({
       conversation: current,
@@ -1284,7 +1364,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return
     }
 
-    if (!get().activeProfile || isBusy(get())) return
+    if (
+      !resolveConversationProfile(get(), current) ||
+      isConversationBusy(get(), current.id)
+    ) {
+      return
+    }
 
     await runTurn({
       conversation: current,
@@ -1312,11 +1397,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return
     }
 
-    if (!get().activeProfile) {
+    if (!resolveConversationProfile(get(), current)) {
       set({ settingsOpen: true })
       return
     }
-    if (isBusy(get())) return
+    if (isConversationBusy(get(), current.id)) return
 
     await runTurn({
       conversation: current,
@@ -1350,14 +1435,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set({ settingsOpen: true })
       return
     }
-    if (isBusy(get())) return
+    if (Object.keys(get().imageProgress).length > 0) return
 
     let current = get().current
     if (!current) {
       await get().createConversation()
       current = get().current
     }
-    if (!current || isBusy(get())) return
+    if (!current || isImageGenerationBusy(get(), current.id)) return
 
     const conversationId = current.id
     const userMessageId = options?.userMessageId ?? newId()

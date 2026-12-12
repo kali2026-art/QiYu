@@ -4,6 +4,13 @@ import { parseStickerTokens } from '@shared/sticker'
 import { useChatStore } from '@renderer/stores/chatStore'
 import Markdown from './Markdown'
 import ImageLightbox from './ImageLightbox'
+import {
+  BookmarkPlusIcon,
+  CopyIcon,
+  EditPenIcon,
+  QiyuLogoIcon,
+  RefreshIcon
+} from './Icons'
 import VoiceBar from './VoiceBar'
 import { imageUrl } from '../lib/imageUrl'
 import { stickerUrl } from '../lib/stickerUrl'
@@ -17,7 +24,8 @@ export interface MessageItemProps {
   onSaveMemory?: (messageId: string) => Promise<string>
 }
 
-const ACTION_CLASS = 'interactive rounded-lg px-1.5 py-0.5 hover:bg-accent-soft hover:text-ink'
+const ACTION_CLASS =
+  'interactive inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11.5px] text-ink-tertiary hover:bg-accent-soft hover:text-ink'
 
 function MessageItem({
   message,
@@ -36,13 +44,14 @@ function MessageItem({
   const stickers = useChatStore((state) => state.stickers)
   const conversationId = useChatStore((state) => state.current?.id ?? '')
   const activeImageProfile = useChatStore((state) => state.activeImageProfile)
-  const imageProgress = useChatStore((state) =>
-    state.current ? state.imageProgress[state.current.id] : undefined
-  )
+  const progress = useChatStore((state) => {
+    const currentId = state.current?.id
+    if (!currentId) return null
+    const item = state.imageProgress[currentId]
+    return item?.messageId === message.id ? item : null
+  })
   const abortImage = useChatStore((state) => state.abortImage)
   const voicePending = useChatStore((state) => Boolean(state.voicePending[message.id]))
-
-  const progress = imageProgress?.messageId === message.id ? imageProgress : null
 
   async function copyText(value: string, kind: 'message' | 'prompt'): Promise<void> {
     try {
@@ -115,10 +124,14 @@ function MessageItem({
     }
 
     return (
-      <article data-role="user" aria-label="我的消息" className="message-enter group flex justify-end">
-        <div className="flex max-w-[80%] flex-col items-end gap-1">
+      <article
+        data-role="user"
+        aria-label="我的消息"
+        className="message-enter message-cv group flex justify-end"
+      >
+        <div className="flex max-w-[78%] flex-col items-end gap-1.5">
           {message.kind === 'image' && (
-            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] text-ink-secondary">
+            <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent-deep">
               生图
             </span>
           )}
@@ -136,7 +149,7 @@ function MessageItem({
                   <img
                     src={imageUrl(conversationId, image)}
                     alt={image.prompt || '发送的图片'}
-                    className="max-h-[220px] max-w-[220px] rounded-xl object-cover shadow-[var(--nm-out-sm)]"
+                    className="max-h-[220px] max-w-[220px] rounded-2xl border border-line object-cover shadow-sm"
                   />
                 </button>
               ))}
@@ -144,7 +157,7 @@ function MessageItem({
           )}
 
           {editing ? (
-            <div className="glass-strong w-[420px] max-w-full rounded-2xl p-2">
+            <div className="glass-strong w-[440px] max-w-full rounded-2xl p-3">
               <textarea
                 aria-label="编辑消息"
                 value={draft}
@@ -152,11 +165,11 @@ function MessageItem({
                 rows={3}
                 className="w-full resize-none bg-transparent px-1 text-sm leading-7 outline-none"
               />
-              <div className="mt-1 flex justify-end gap-2 text-xs">
+              <div className="mt-2 flex justify-end gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="glass-field interactive rounded-lg px-2 py-1 text-ink-secondary"
+                  className="glass-field interactive rounded-lg px-2.5 py-1 text-ink-secondary"
                 >
                   取消
                 </button>
@@ -164,27 +177,28 @@ function MessageItem({
                   type="button"
                   onClick={submitEdit}
                   disabled={!draft.trim()}
-                  className="interactive rounded-lg bg-accent px-2.5 py-1 text-white disabled:opacity-40"
+                  className="interactive rounded-lg bg-accent px-3 py-1 font-medium text-white disabled:opacity-40"
                 >
                   重发
                 </button>
               </div>
             </div>
           ) : message.content.trim() ? (
-            <div className="bubble-user whitespace-pre-wrap break-words rounded-2xl rounded-br-md px-4 py-2.5 text-sm leading-7">
+            <div className="bubble-user whitespace-pre-wrap break-words rounded-[20px] rounded-tr-[5px] px-4 py-2.5 text-[14.5px] leading-[1.7]">
               {message.content}
             </div>
           ) : null}
 
           {!editing && message.status !== 'streaming' && (
-            <div className="flex gap-1 text-xs text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               <button
                 type="button"
                 onClick={() => void copyText(message.content, 'message')}
                 aria-label="复制消息"
                 className={ACTION_CLASS}
               >
-                {copied === 'message' ? '已复制' : '复制'}
+                <CopyIcon width={12} height={12} />
+                <span>{copied === 'message' ? '已复制' : '复制'}</span>
               </button>
               <button
                 type="button"
@@ -192,7 +206,8 @@ function MessageItem({
                 aria-label="编辑并重发"
                 className={ACTION_CLASS}
               >
-                编辑并重发
+                <EditPenIcon width={12} height={12} />
+                <span>编辑并重发</span>
               </button>
               {message.kind === 'text' && onSaveMemory && (
                 <button
@@ -201,7 +216,8 @@ function MessageItem({
                   aria-label="存入记忆"
                   className={ACTION_CLASS}
                 >
-                  存入记忆
+                  <BookmarkPlusIcon width={12} height={12} />
+                  <span>存入记忆</span>
                 </button>
               )}
             </div>
@@ -391,103 +407,117 @@ function MessageItem({
     <article
       data-role="assistant"
       aria-label="助手消息"
-      className="message-enter group serif text-sm leading-7"
+      className="message-enter message-cv group flex items-start gap-3 text-[14.5px] leading-[1.78]"
     >
-      {message.images?.map((image) => (
-        <button
-          key={image.id}
-          type="button"
-          aria-label={`查看图片 ${image.prompt || image.file}`}
-          onClick={(event) => openPreview(event, image)}
-          className="mb-2 block max-w-full"
-        >
-          <img
-            src={imageUrl(conversationId, image)}
-            alt={image.prompt || '生成的图片'}
-            className="max-h-[512px] max-w-[512px] rounded-[22px] shadow-[var(--nm-out-sm)]"
-          />
-        </button>
-      ))}
+      <span
+        aria-hidden="true"
+        className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] border border-line bg-[var(--surface-raised)] text-accent backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.08)]"
+      >
+        <QiyuLogoIcon width={15} height={15} strokeWidth={1.8} />
+      </span>
 
-      {segments.map((segment, index) =>
-        segment.type === 'text' ? (
-          <Markdown key={`text-${index}`} content={segment.text} />
-        ) : (
-          <img
-            key={`sticker-${index}`}
-            src={stickerUrl(segment.sticker)}
-            alt={`表情包 ${segment.sticker.name}`}
-            className="inline-block max-h-[120px] max-w-[120px] align-middle"
-          />
-        )
-      )}
-
-      {message.voice ? (
-        <div className="mt-1">
-          <VoiceBar src={voiceUrl(message.voice.file)} duration={message.voice.duration} />
-        </div>
-      ) : voicePending ? (
-        <div className="mt-1">
-          <VoiceBar pending />
-        </div>
-      ) : null}
-
-      {streaming && (
-        <span data-testid="stream-cursor" aria-hidden="true" className="stream-cursor" />
-      )}
-
-      {message.status === 'aborted' && (
-        <p className="mt-1 text-xs text-ink-tertiary">已停止</p>
-      )}
-
-      {message.status === 'error' && message.error && (
-        <p role="alert" className="mt-1 text-xs text-danger">
-          {message.error.message}
-        </p>
-      )}
-
-      {!streaming && (
-        <div className="mt-1 flex gap-1 text-xs text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-          {message.content && (
+      <div className="min-w-0 flex-1">
+        <div className="rounded-2xl rounded-tl-[6px] border border-line bg-[var(--surface-raised)] px-4 py-3 backdrop-blur-md shadow-[0_4px_18px_-6px_rgba(0,0,0,0.10)]">
+          {message.images?.map((image) => (
             <button
+              key={image.id}
               type="button"
-              onClick={() => void copyText(message.content, 'message')}
-              aria-label="复制消息"
-              className={ACTION_CLASS}
+              aria-label={`查看图片 ${image.prompt || image.file}`}
+              onClick={(event) => openPreview(event, image)}
+              className="mb-2 block max-w-full"
             >
-              {copied === 'message' ? '已复制' : '复制'}
+              <img
+                src={imageUrl(conversationId, image)}
+                alt={image.prompt || '生成的图片'}
+                className="max-h-[512px] max-w-[512px] rounded-2xl shadow-sm"
+              />
             </button>
+          ))}
+
+          {segments.map((segment, index) =>
+            segment.type === 'text' ? (
+              <Markdown key={`text-${index}`} content={segment.text} streaming={streaming} />
+            ) : (
+              <img
+                key={`sticker-${index}`}
+                src={stickerUrl(segment.sticker)}
+                alt={`表情包 ${segment.sticker.name}`}
+                className="inline-block max-h-[120px] max-w-[120px] align-middle"
+              />
+            )
           )}
-          <button
-            type="button"
-            onClick={() => onRegenerate(message.id)}
-            aria-label="重新生成"
-            className={ACTION_CLASS}
-          >
-            重新生成
-          </button>
-          {message.kind === 'text' && message.content && onSaveMemory && (
-            <button
-              type="button"
-              onClick={() => void saveMemory()}
-              aria-label="存入记忆"
-              className={ACTION_CLASS}
-            >
-              存入记忆
-            </button>
+
+          {message.voice ? (
+            <div className="mt-2">
+              <VoiceBar src={voiceUrl(message.voice.file)} duration={message.voice.duration} />
+            </div>
+          ) : voicePending ? (
+            <div className="mt-2">
+              <VoiceBar pending />
+            </div>
+          ) : null}
+
+          {streaming && (
+            <span data-testid="stream-cursor" aria-hidden="true" className="stream-cursor" />
+          )}
+
+          {message.status === 'aborted' && (
+            <p className="mt-1.5 text-xs text-ink-tertiary">已停止</p>
+          )}
+
+          {message.status === 'error' && message.error && (
+            <p role="alert" className="mt-1.5 text-xs text-danger">
+              {message.error.message}
+            </p>
           )}
         </div>
-      )}
 
-      {memoryNotice && (
-        <span role="status" className="text-xs text-ink-secondary">
-          {memoryNotice}
-        </span>
-      )}
+        {!streaming && (
+          <div className="mt-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            {message.content && (
+              <button
+                type="button"
+                onClick={() => void copyText(message.content, 'message')}
+                aria-label="复制消息"
+                className={ACTION_CLASS}
+              >
+                <CopyIcon width={12} height={12} />
+                <span>{copied === 'message' ? '已复制' : '复制'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onRegenerate(message.id)}
+              aria-label="重新生成"
+              className={ACTION_CLASS}
+            >
+              <RefreshIcon width={12} height={12} />
+              <span>重新生成</span>
+            </button>
+            {message.kind === 'text' && message.content && onSaveMemory && (
+              <button
+                type="button"
+                onClick={() => void saveMemory()}
+                aria-label="存入记忆"
+                className={ACTION_CLASS}
+              >
+                <BookmarkPlusIcon width={12} height={12} />
+                <span>存入记忆</span>
+              </button>
+            )}
+          </div>
+        )}
 
-      {preview && (
-        <ImageLightbox src={preview.src} alt={preview.alt} onClose={closePreview} />
-      )}
+        {memoryNotice && (
+          <span role="status" className="mt-0.5 inline-block text-xs text-ink-secondary">
+            {memoryNotice}
+          </span>
+        )}
+
+        {preview && (
+          <ImageLightbox src={preview.src} alt={preview.alt} onClose={closePreview} />
+        )}
+      </div>
     </article>
   )
 }

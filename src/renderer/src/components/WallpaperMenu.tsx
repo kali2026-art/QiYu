@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { WallpaperAsset, WallpaperSelection } from '@shared/types'
+import { WALLPAPER_PRESETS } from '@shared/wallpapers'
 import { resolveWallpaper } from '../lib/wallpaper'
+import { PaletteWallpaperIcon } from './Icons'
 
 export interface WallpaperMenuProps {
   assets: WallpaperAsset[]
@@ -49,7 +51,7 @@ export default function WallpaperMenu({
       const node = triggerRef.current
       if (!node) return
       const box = node.getBoundingClientRect()
-      const width = 252
+      const width = 276
       setRect({
         top: box.bottom + 6,
         left: Math.max(8, Math.min(box.right - width, window.innerWidth - width - 8)),
@@ -121,9 +123,10 @@ export default function WallpaperMenu({
         aria-expanded={open}
         onClick={() => (open ? closeMenu() : setOpen(true))}
         onKeyDown={handleKeyDown}
-        className="glass-field interactive rounded-[11px] px-2.5 py-1 text-xs text-ink-secondary hover:text-ink"
+        className="glass-field interactive inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-medium text-ink-secondary hover:text-ink"
       >
-        壁纸
+        <PaletteWallpaperIcon width={13} height={13} className="text-ink-tertiary" />
+        <span>壁纸</span>
       </button>
 
       {open &&
@@ -166,53 +169,100 @@ export default function WallpaperMenu({
 
             <div className="my-1 border-t border-line" role="presentation" />
 
-            {assets.length === 0 ? (
-              <p className="px-2 py-1.5 text-[10px] text-ink-tertiary">
-                还没有导入壁纸
-              </p>
-            ) : (
-              <ul role="presentation" className="max-h-[236px] overflow-y-auto">
-                {assets.map((asset) => {
-                  const active = sameSelection(selection, {
-                    source: 'file',
-                    ref: asset.id
-                  })
-                  const preview = resolveWallpaper(
-                    { source: 'file', ref: asset.id },
-                    assets
-                  )
-                  return (
-                    <li key={asset.id} role="presentation">
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={active}
-                        disabled={busy}
-                        onClick={() =>
-                          void apply({ source: 'file', ref: asset.id })
-                        }
-                        className={`flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors disabled:opacity-50 ${
-                          active
-                            ? 'bg-accent-soft text-ink'
-                            : 'text-ink-secondary hover:bg-[rgba(192,112,76,0.08)] hover:text-ink'
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="h-8 w-12 shrink-0 rounded-md border border-line bg-cover bg-center"
-                          style={{ backgroundImage: preview?.background }}
-                        />
-                        <span className="min-w-0 flex-1 truncate">{asset.name}</span>
-                        {active && (
-                          <span aria-hidden="true" className="text-[10px] text-accent">
-                            ✓
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
+            <p
+              aria-hidden="true"
+              className="px-2 pb-1 pt-0.5 text-[10px] font-medium tracking-wider text-ink-tertiary"
+            >
+              艺术画境
+            </p>
+            <div role="presentation" className="grid grid-cols-4 gap-1.5 px-1.5 pb-1">
+              {WALLPAPER_PRESETS.map((preset) => {
+                const active = sameSelection(selection, {
+                  source: 'preset',
+                  ref: preset.id
+                })
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-label={preset.name}
+                    aria-checked={active}
+                    disabled={busy}
+                    onClick={() =>
+                      void apply({ source: 'preset', ref: preset.id })
+                    }
+                    className={`group relative h-11 overflow-hidden rounded-lg border transition-all disabled:opacity-50 ${
+                      active
+                        ? 'border-accent ring-2 ring-accent/25'
+                        : 'border-line hover:scale-[1.03] hover:border-accent/45'
+                    }`}
+                    style={{
+                      backgroundImage: preset.css,
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center'
+                    }}
+                  >
+                    <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/45 to-transparent px-1 py-0.5 text-center text-[10px] font-medium text-white drop-shadow-sm">
+                      {preset.name}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {assets.length > 0 && (
+              <>
+                <div className="my-1 border-t border-line" role="presentation" />
+                <p
+                  aria-hidden="true"
+                  className="px-2 pb-1 pt-0.5 text-[10px] font-medium tracking-wider text-ink-tertiary"
+                >
+                  我的壁纸
+                </p>
+                <ul role="presentation" className="max-h-[188px] overflow-y-auto">
+                  {assets.map((asset) => {
+                    const active = sameSelection(selection, {
+                      source: 'file',
+                      ref: asset.id
+                    })
+                    const preview = resolveWallpaper(
+                      { source: 'file', ref: asset.id },
+                      assets
+                    )
+                    return (
+                      <li key={asset.id} role="presentation">
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          disabled={busy}
+                          onClick={() =>
+                            void apply({ source: 'file', ref: asset.id })
+                          }
+                          className={`flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors disabled:opacity-50 ${
+                            active
+                              ? 'bg-accent-soft text-ink'
+                              : 'text-ink-secondary hover:bg-[rgba(192,112,76,0.08)] hover:text-ink'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-8 w-12 shrink-0 rounded-md border border-line bg-cover bg-center shadow-sm"
+                            style={{ backgroundImage: preview?.background }}
+                          />
+                          <span className="min-w-0 flex-1 truncate">{asset.name}</span>
+                          {active && (
+                            <span aria-hidden="true" className="text-[10px] text-accent">
+                              ✓
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </>
             )}
 
             {error && (

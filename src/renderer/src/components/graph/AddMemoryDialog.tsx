@@ -131,7 +131,7 @@ export default function AddMemoryDialog({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex animate-fade-in items-center justify-center bg-[rgba(74,58,44,0.20)] backdrop-blur-[3px]"
+      className="fixed inset-0 z-40 flex animate-fade-in items-center justify-center bg-[rgba(5,9,20,0.62)] backdrop-blur-[8px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -247,7 +247,7 @@ export default function AddMemoryDialog({
                 type="button"
                 onClick={() => void submit()}
                 disabled={busy || Boolean(contentError)}
-                className="interactive rounded-xl bg-[linear-gradient(142deg,#d1845b,#a8573a)] px-3 py-1.5 text-xs text-[#fff8f3] shadow-[4px_4px_11px_rgba(168,110,80,0.42),-3px_-3px_9px_rgba(255,255,255,0.7)] disabled:opacity-40 disabled:shadow-none"
+                className="interactive rounded-xl bg-[linear-gradient(138deg,#f6b36b,#df8640)] px-3.5 py-1.5 text-xs font-semibold text-[#101624] shadow-[0_6px_18px_rgba(246,179,107,0.3)] hover:brightness-105 disabled:opacity-40 disabled:shadow-none"
               >
                 {busy ? '保存中…' : '保存'}
               </button>

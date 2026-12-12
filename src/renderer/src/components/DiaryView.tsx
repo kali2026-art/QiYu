@@ -155,7 +155,7 @@ export default function DiaryView({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-[var(--surface)] px-4 backdrop-blur-xl">
         <h2 className="serif shrink-0 text-sm">日记</h2>
         <GlassSelect
           ariaLabel="选择日记所属人格"

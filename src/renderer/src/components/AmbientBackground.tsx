@@ -15,30 +15,33 @@ export default function AmbientBackground({
       className={`ambient${wallpaper ? ' ambient-wallpaper' : ''}`}
       aria-hidden="true"
     >
-      {wallpaper && (
-        <div className="wallpaper-layer">
+      {wallpaper ? (
+        <>
+          <div className="wallpaper-layer">
+            <div
+              key={wallpaper.background}
+              className="wallpaper-media"
+              style={{
+                backgroundImage: wallpaper.background,
+                ['--wp-fit' as string]: settings.fit,
+                ['--wp-position' as string]: WALLPAPER_POSITION_CSS[settings.position],
+                ['--wp-blur' as string]: `${settings.blur}px`
+              }}
+            />
+          </div>
           <div
-            key={wallpaper.background}
-            className="wallpaper-media"
-            style={{
-              backgroundImage: wallpaper.background,
-              ['--wp-fit' as string]: settings.fit,
-              ['--wp-position' as string]: WALLPAPER_POSITION_CSS[settings.position],
-              ['--wp-blur' as string]: `${settings.blur}px`
-            }}
+            className="wallpaper-scrim"
+            style={{ ['--wp-scrim' as string]: String(settings.scrim) }}
           />
-        </div>
+        </>
+      ) : (
+        <>
+          <span className="ambient-blob blob-peach" />
+          <span className="ambient-blob blob-rose" />
+          <span className="ambient-blob blob-butter" />
+          <span className="ambient-blob blob-sage" />
+        </>
       )}
-      {wallpaper && (
-        <div
-          className="wallpaper-scrim"
-          style={{ ['--wp-scrim' as string]: String(settings.scrim) }}
-        />
-      )}
-      <span className="ambient-blob blob-peach" />
-      <span className="ambient-blob blob-rose" />
-      <span className="ambient-blob blob-butter" />
-      <span className="ambient-blob blob-sage" />
       <span className="ambient-grain" />
     </div>
   )

@@ -3,6 +3,13 @@ import type { ImageAttachment, Sticker } from '@shared/types'
 import type { ComposerMode } from '@renderer/stores/chatStore'
 import { imageUrl } from '../lib/imageUrl'
 import EmojiPicker from './EmojiPicker'
+import {
+  CloseIcon,
+  ImagePlusIcon,
+  SendArrowIcon,
+  SmileStickerIcon,
+  StopSquareIcon
+} from './Icons'
 
 export interface ComposerProps {
   value: string
@@ -110,18 +117,18 @@ export default function Composer({
         : '输入消息，Enter 发送，Shift+Enter 换行'
 
   return (
-    <div className="px-5 pb-[18px] pt-2">
-      <div className="relative mx-auto max-w-[752px]">
+    <div className="px-5 pb-4 pt-1.5">
+      <div className="relative mx-auto max-w-[780px]">
         {onModeChange && (
           <div role="group" aria-label="输入模式" className="mb-2 flex items-center gap-1.5">
-            <div className="inline-flex items-center gap-[3px] rounded-[12px] bg-[var(--surface-deep)] p-[3px] shadow-[var(--nm-in)]">
+            <div className="inline-flex items-center gap-0.5 rounded-xl border border-line bg-[var(--surface)] p-[3px] backdrop-blur-md">
               <button
                 type="button"
                 aria-pressed={mode === 'chat'}
                 onClick={() => onModeChange('chat')}
-                className={`interactive rounded-[9px] px-3.5 py-1 text-[11.5px] font-semibold ${
+                className={`interactive rounded-[9px] px-3.5 py-1 text-xs font-medium ${
                   mode === 'chat'
-                    ? 'bg-[var(--surface-raised)] text-accent-deep shadow-[var(--nm-out-xs)]'
+                    ? 'bg-[var(--surface-raised)] text-accent-deep shadow-[0_1px_4px_rgba(0,0,0,0.12)]'
                     : 'text-ink-tertiary hover:text-ink-secondary'
                 }`}
               >
@@ -131,9 +138,9 @@ export default function Composer({
                 type="button"
                 aria-pressed={mode === 'image'}
                 onClick={() => onModeChange('image')}
-                className={`interactive rounded-[9px] px-3.5 py-1 text-[11.5px] font-semibold ${
+                className={`interactive rounded-[9px] px-3.5 py-1 text-xs font-medium ${
                   mode === 'image'
-                    ? 'bg-[var(--surface-raised)] text-accent-deep shadow-[var(--nm-out-xs)]'
+                    ? 'bg-[var(--surface-raised)] text-accent-deep shadow-[0_1px_4px_rgba(0,0,0,0.12)]'
                     : 'text-ink-tertiary hover:text-ink-secondary'
                 }`}
               >
@@ -145,7 +152,7 @@ export default function Composer({
                 type="button"
                 aria-label="生图配置"
                 onClick={() => onOpenSettings?.()}
-                className="glass-field interactive ml-auto rounded-full px-2.5 py-0.5 text-xs text-ink-secondary hover:text-ink"
+                className="glass-field interactive ml-auto rounded-full px-3 py-0.5 text-xs text-ink-secondary hover:text-ink"
               >
                 生图服务：{imageProfileName ?? '未配置'}
               </button>
@@ -154,7 +161,7 @@ export default function Composer({
         )}
 
         {pickerOpen && (
-          <div className="absolute bottom-full left-0 mb-2 z-20">
+          <div className="absolute bottom-full left-0 z-20 mb-2">
             <EmojiPicker
               stickers={stickers}
               hideStickers={mode === 'image'}
@@ -168,19 +175,19 @@ export default function Composer({
         {images.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {images.map((image) => (
-              <div key={image.id} className="relative">
+              <div key={image.id} className="group/thumb relative">
                 <img
                   src={imageUrl(conversationId, image)}
                   alt="待发送图片"
-                  className="h-16 w-16 rounded-xl object-cover shadow-[var(--nm-out-xs)]"
+                  className="h-16 w-16 rounded-xl border border-line object-cover shadow-sm"
                 />
                 <button
                   type="button"
                   aria-label={`移除图片 ${image.file}`}
                   onClick={() => onRemoveImage?.(image.id)}
-                  className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-[var(--surface-raised)] text-[11px] text-ink-secondary shadow-[var(--nm-out-xs)] hover:text-danger"
+                  className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full border border-line bg-[var(--surface-raised)] text-ink-secondary shadow-sm hover:text-danger"
                 >
-                  ×
+                  <CloseIcon width={11} height={11} strokeWidth={2.2} />
                 </button>
               </div>
             ))}
@@ -188,7 +195,7 @@ export default function Composer({
         )}
 
         <div
-          className={`glass-sunken-lg relative flex items-end gap-2 rounded-[24px] px-3 py-2.5 transition-shadow duration-300 ${
+          className={`glass-sunken-lg relative flex items-end gap-2 rounded-[22px] px-3 py-2.5 ${
             streaming ? 'composer-live' : ''
           }`}
         >
@@ -203,9 +210,9 @@ export default function Composer({
               }
               disabled={disabled || !imagesEnabled || streaming}
               onClick={onPickImages}
-              className="interactive grid h-[34px] w-[34px] shrink-0 self-end place-items-center rounded-[11px] bg-[var(--surface-raised)] text-sm leading-none text-ink-secondary shadow-[var(--nm-out-xs)] hover:text-accent-deep disabled:cursor-not-allowed disabled:opacity-40"
+              className="glass-field interactive grid h-[34px] w-[34px] shrink-0 self-end place-items-center rounded-xl text-ink-secondary hover:text-accent-deep disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <span aria-hidden="true">＋</span>
+              <ImagePlusIcon width={16} height={16} />
             </button>
           )}
 
@@ -215,9 +222,9 @@ export default function Composer({
             aria-label="表情与表情包"
             aria-expanded={pickerOpen}
             onClick={() => setPickerOpen((open) => !open)}
-            className="interactive grid h-[34px] w-[34px] shrink-0 self-end place-items-center rounded-[11px] bg-[var(--surface-raised)] text-lg leading-none text-ink-secondary shadow-[var(--nm-out-xs)] hover:text-accent-deep"
+            className="glass-field interactive grid h-[34px] w-[34px] shrink-0 self-end place-items-center rounded-xl text-ink-secondary hover:text-accent-deep"
           >
-            <span aria-hidden="true">☺</span>
+            <SmileStickerIcon width={16} height={16} />
           </button>
 
           <textarea
@@ -229,7 +236,7 @@ export default function Composer({
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            className="max-h-[168px] flex-1 resize-none bg-transparent text-sm leading-7 outline-none placeholder:text-ink-tertiary disabled:cursor-not-allowed"
+            className="max-h-[168px] flex-1 resize-none bg-transparent px-1 py-[3px] text-[14px] leading-7 outline-none placeholder:text-ink-tertiary disabled:cursor-not-allowed"
           />
 
           {streaming ? (
@@ -237,9 +244,10 @@ export default function Composer({
               type="button"
               onClick={onStop}
               aria-label="停止生成"
-              className="glass-field interactive shrink-0 rounded-xl px-3 py-1 text-xs text-ink-secondary hover:text-ink"
+              className="glass-field interactive inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-ink-secondary hover:border-danger/30 hover:text-danger"
             >
-              停止
+              <StopSquareIcon width={12} height={12} />
+              <span>停止</span>
             </button>
           ) : (
             <button
@@ -248,9 +256,10 @@ export default function Composer({
               disabled={disabled || busy || (!value.trim() && images.length === 0)}
               title={busy ? '请先停止当前生成' : undefined}
               aria-label="发送"
-              className="interactive shrink-0 rounded-xl bg-[linear-gradient(142deg,#d1845b,#a8573a)] px-3.5 py-1.5 text-xs text-[#fff8f3] shadow-[5px_5px_13px_rgba(168,110,80,0.45),-3px_-3px_10px_rgba(255,255,255,0.72),inset_0_1px_0_rgba(255,255,255,0.25)] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+              className="btn-accent interactive inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-35 disabled:shadow-none"
             >
-              发送
+              <SendArrowIcon width={14} height={14} strokeWidth={2.1} />
+              <span>发送</span>
             </button>
           )}
         </div>

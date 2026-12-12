@@ -1,4 +1,12 @@
-import { useEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode
+} from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { highlightCode, type HighlightToken } from '../lib/highlight'
@@ -19,7 +27,10 @@ function asCodeProps(node: ReactNode): CodeElementProps | null {
   return (node as { props: CodeElementProps }).props
 }
 
+const StreamingContext = createContext(false)
+
 function CodeBlock({ children }: ComponentPropsWithoutRef<'pre'>): JSX.Element {
+  const streaming = useContext(StreamingContext)
   const [copied, setCopied] = useState(false)
   const [lines, setLines] = useState<HighlightToken[][] | null>(null)
 
@@ -29,19 +40,31 @@ function CodeBlock({ children }: ComponentPropsWithoutRef<'pre'>): JSX.Element {
   const source = childText(codeProps?.children ?? children).replace(/\n$/, '')
 
   useEffect(() => {
-    let cancelled = false
-    setLines(null)
+    if (!language) {
+      setLines(null)
+      return
+    }
 
-    if (language) {
+    let cancelled = false
+    const run = (): void => {
       void highlightCode(source, language).then((result) => {
         if (!cancelled) setLines(result)
       })
     }
 
+    if (streaming) {
+      const timer = window.setTimeout(run, 120)
+      return () => {
+        cancelled = true
+        window.clearTimeout(timer)
+      }
+    }
+
+    run()
     return () => {
       cancelled = true
     }
-  }, [language, source])
+  }, [language, source, streaming])
 
   async function copy(): Promise<void> {
     try {
@@ -91,24 +114,28 @@ function CodeBlock({ children }: ComponentPropsWithoutRef<'pre'>): JSX.Element {
 
 export interface MarkdownProps {
   content: string
+  streaming?: boolean
 }
 
-export default function Markdown({ content }: MarkdownProps): JSX.Element {
-  return (
-    <div className="markdown">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          pre: CodeBlock,
-          a: ({ children, ...props }) => (
-            <a {...props} target="_blank" rel="noreferrer">
-              {children}
-            </a>
-          )
-        }}
-      >
-        {content}
-      </ReactMarkdown>
-    </div>
+const MARKDOWN_COMPONENTS = {
+  pre: CodeBlock,
+  a: ({ children, ...props }: ComponentPropsWithoutRef<'a'>) => (
+    <a {...props} target="_blank" rel="noreferrer">
+      {children}
+    </a>
   )
 }
+
+function Markdown({ content, streaming = false }: MarkdownProps): JSX.Element {
+  return (
+    <StreamingContext.Provider value={streaming}>
+      <div className="markdown">
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+          {content}
+        </ReactMarkdown>
+      </div>
+    </StreamingContext.Provider>
+  )
+}
+
+export default memo(Markdown)

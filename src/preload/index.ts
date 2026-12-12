@@ -61,6 +61,8 @@ const api: AppApi = {
   sendChat: (input) => ipcRenderer.invoke('chat:send', input),
   pickChatImages: (conversationId) =>
     ipcRenderer.invoke('chat:image:pick', { conversationId }),
+  discardChatImage: (conversationId, file) =>
+    ipcRenderer.invoke('chat:image:discard', { conversationId, file }),
   abortChat: (conversationId) =>
     ipcRenderer.invoke('chat:abort', { conversationId }),
   onChatDelta: (callback) => subscribe('chat:delta', callback),
@@ -103,6 +105,11 @@ const api: AppApi = {
     ipcRenderer.invoke('wallpaper:saveSettings', settings),
   tintTitleBar: (selection) =>
     ipcRenderer.invoke('wallpaper:tintTitleBar', { selection }),
+  minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
+  toggleMaximizeWindow: () => ipcRenderer.invoke('window:toggleMaximize'),
+  closeWindow: () => ipcRenderer.invoke('window:close'),
+  isWindowMaximized: () => ipcRenderer.invoke('window:isMaximized'),
+  onWindowMaximized: (callback) => subscribe('window:maximized', callback),
   getQqStatus: () => ipcRenderer.invoke('qq:status'),
   saveQqConfig: (input) => ipcRenderer.invoke('qq:saveConfig', input),
   onQqStatus: (callback) => subscribe('qq:status', callback),

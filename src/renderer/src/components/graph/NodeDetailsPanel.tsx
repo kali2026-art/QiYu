@@ -497,7 +497,7 @@ export default function NodeDetailsPanel({
                     type="button"
                     onClick={() => void submitEdit()}
                     disabled={busy || Boolean(draftError)}
-                    className="interactive rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-medium text-[#3b3229] disabled:opacity-40"
+                    className="interactive rounded-lg bg-[linear-gradient(138deg,#f6b36b,#df8640)] px-3 py-1 text-[11px] font-semibold text-[#101624] disabled:opacity-40"
                   >
                     {busy ? '保存中…' : '保存'}
                   </button>
@@ -505,34 +505,34 @@ export default function NodeDetailsPanel({
               </div>
             ) : (
               <div
-                className="rounded-2xl border border-line p-3"
+                className="rounded-2xl border border-line p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                 style={{
                   background:
-                  'linear-gradient(155deg, rgba(255,252,247,0.92) 0%, rgba(243,234,220,0.9) 100%)'
+                    'linear-gradient(155deg, rgba(24,35,64,0.86) 0%, rgba(13,20,38,0.92) 100%)'
                 }}
               >
                 <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                  <span className="rounded-full border border-line bg-accent-soft px-1.5 py-0.5 text-accent-deep">
+                  <span className="rounded-full border border-[rgba(246,179,107,0.3)] bg-accent-soft px-2 py-0.5 font-medium text-accent-deep">
                     {node.kind === 'core' ? '核心记忆' : '细节记忆'}
                   </span>
                   {node.dominantEmotion && (
-                    <span className="rounded-full bg-black/[0.04] px-1.5 py-0.5 text-ink-secondary">
+                    <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-ink-secondary">
                       {node.dominantEmotion}
                     </span>
                   )}
                   {!node.enabled && (
-                    <span className="rounded-full bg-black/[0.04] px-1.5 py-0.5 text-ink-tertiary">
+                    <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-ink-tertiary">
                       已停用
                     </span>
                   )}
                   {node.sensitivity && (
-                    <span className="rounded-full bg-[rgba(163,59,43,0.1)] px-1.5 py-0.5 text-danger">
+                    <span className="rounded-full bg-[rgba(255,123,114,0.16)] px-2 py-0.5 text-danger">
                       不主动提
                     </span>
                   )}
                 </div>
 
-                <p className="serif mt-2 break-words text-[15px] leading-6">
+                <p className="mt-2.5 break-words text-[14.5px] leading-6 text-ink">
                   {node.content ?? '（无内容）'}
                 </p>
 
@@ -547,12 +547,12 @@ export default function NodeDetailsPanel({
                   {retention !== null && (
                     <span className="flex items-center gap-1.5">
                       细节还剩
-                      <span className="h-1 w-12 overflow-hidden rounded-full bg-black/10">
+                      <span className="h-1 w-12 overflow-hidden rounded-full bg-white/15">
                         <span
                           className="block h-full rounded-full bg-accent"
                           style={{
                             width: `${retention}%`,
-                            opacity: 0.85
+                            opacity: 0.9
                           }}
                         />
                       </span>
@@ -702,7 +702,7 @@ export default function NodeDetailsPanel({
                             )}
                             {relatedRetention !== null && (
                               <>
-                                <span className="h-1 w-8 shrink-0 overflow-hidden rounded-full bg-black/10">
+                                <span className="h-1 w-8 shrink-0 overflow-hidden rounded-full bg-white/15">
                                   <span
                                     className="block h-full rounded-full bg-accent"
                                     style={{

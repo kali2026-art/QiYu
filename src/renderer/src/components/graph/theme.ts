@@ -1,17 +1,17 @@
 /**
- * 记忆图谱 · 暖纸地图视觉基元
- * - 底图离屏缓存：暖色纸面、细网格与轻柔色雾
- * - 光晕用预渲染精灵，避免 1000+ 节点使用 shadowBlur
+ * 记忆图谱 · 深空鎏金星海（Celestial Star-Sea Observatory）视觉基元
+ * - 底图离屏缓存：深邃夜空、多层星云辉光、星盘赤道刻度环与多色温繁星
+ * - 光晕用预渲染精灵配合 lighter 加法混合，支撑 1000+ 节点璀璨发光且零 shadowBlur 开销
  */
 
 const TAU = Math.PI * 2
 
 export const STAR_SEA = {
-  base: '#f5eee4',
-  accent: '#b96d4b',
-  label: '#625347',
-  labelStrong: '#40362c',
-  labelHalo: 'rgba(250,246,239,0.96)'
+  base: '#070b16',
+  accent: '#f6b36b',
+  label: '#cbd7ec',
+  labelStrong: '#f8fafc',
+  labelHalo: 'rgba(6, 10, 20, 0.92)'
 } as const
 
 export function mulberry32(seed: number): () => number {
@@ -45,6 +45,13 @@ export function withAlpha(color: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`
 }
 
+const STAR_TINTS = [
+  '255, 248, 236', // 暖白星
+  '206, 229, 255', // 冰蓝星
+  '255, 221, 182', // 鎏金星
+  '226, 214, 255'  // 紫微星
+]
+
 export function createBackdropLayer(
   width: number,
   height: number,
@@ -57,39 +64,105 @@ export function createBackdropLayer(
   if (!ctx) return canvas
   ctx.scale(dpr, dpr)
 
-  // 与应用主界面的暖雾配色统一，中心区域稍亮以衬托图谱。
-  const base = ctx.createLinearGradient(0, 0, width, height)
-  base.addColorStop(0, '#fbf9f3')
-  base.addColorStop(0.52, '#f5f4ec')
-  base.addColorStop(1, '#eeeae0')
+  // 1. 深空夜幕基底渐变
+  const base = ctx.createLinearGradient(0, 0, width * 0.85, height)
+  base.addColorStop(0, '#060913')
+  base.addColorStop(0.46, '#0b1224')
+  base.addColorStop(1, '#10182f')
   ctx.fillStyle = base
   ctx.fillRect(0, 0, width, height)
 
-  const wash = ctx.createRadialGradient(
-    width * 0.48, height * 0.42, 0,
-    width * 0.48, height * 0.42, Math.max(width, height) * 0.72
+  // 2. 多重体积感星云（暖珀鎏金 + 极光青蓝 + 暮夜紫晶）
+  const maxDim = Math.max(width, height)
+
+  const amberNebula = ctx.createRadialGradient(
+    width * 0.34,
+    height * 0.38,
+    0,
+    width * 0.34,
+    height * 0.38,
+    maxDim * 0.56
   )
-  wash.addColorStop(0, 'rgba(255,252,247,0.52)')
-  wash.addColorStop(1, 'rgba(125,153,136,0.10)')
-  ctx.fillStyle = wash
+  amberNebula.addColorStop(0, 'rgba(235, 142, 78, 0.16)')
+  amberNebula.addColorStop(0.45, 'rgba(196, 96, 62, 0.07)')
+  amberNebula.addColorStop(1, 'rgba(196, 96, 62, 0)')
+  ctx.fillStyle = amberNebula
   ctx.fillRect(0, 0, width, height)
 
-  const sage = ctx.createRadialGradient(width * 0.72, height * 0.45, 0, width * 0.72, height * 0.45, width * 0.5)
-  sage.addColorStop(0, 'rgba(150,180,164,0.09)')
-  sage.addColorStop(1, 'rgba(150,180,164,0)')
-  ctx.fillStyle = sage
+  const cyanNebula = ctx.createRadialGradient(
+    width * 0.72,
+    height * 0.34,
+    0,
+    width * 0.72,
+    height * 0.34,
+    maxDim * 0.52
+  )
+  cyanNebula.addColorStop(0, 'rgba(62, 178, 212, 0.15)')
+  cyanNebula.addColorStop(0.5, 'rgba(46, 118, 176, 0.06)')
+  cyanNebula.addColorStop(1, 'rgba(46, 118, 176, 0)')
+  ctx.fillStyle = cyanNebula
   ctx.fillRect(0, 0, width, height)
 
-  // 轻微的点阵让空白区域也有纸面质感，避免喧宾夺主的星点。
+  const violetNebula = ctx.createRadialGradient(
+    width * 0.54,
+    height * 0.74,
+    0,
+    width * 0.54,
+    height * 0.74,
+    maxDim * 0.55
+  )
+  violetNebula.addColorStop(0, 'rgba(142, 104, 232, 0.14)')
+  violetNebula.addColorStop(0.52, 'rgba(198, 98, 146, 0.05)')
+  violetNebula.addColorStop(1, 'rgba(142, 104, 232, 0)')
+  ctx.fillStyle = violetNebula
+  ctx.fillRect(0, 0, width, height)
+
+  // 3. 星盘赤道与天球轨道暗纹（呼应 3D 记忆天球）
+  const cx = width * 0.5
+  const cy = height * 0.48
+  const minDim = Math.min(width, height)
+  ctx.save()
+  ctx.strokeStyle = 'rgba(238, 212, 176, 0.055)'
+  ctx.lineWidth = 1
+  for (const ratio of [0.24, 0.38, 0.52]) {
+    ctx.beginPath()
+    ctx.arc(cx, cy, minDim * ratio, 0, TAU)
+    ctx.stroke()
+  }
+  ctx.setLineDash([3, 7])
+  ctx.strokeStyle = 'rgba(140, 198, 242, 0.065)'
+  ctx.beginPath()
+  ctx.ellipse(cx, cy, minDim * 0.46, minDim * 0.22, -0.24, 0, TAU)
+  ctx.stroke()
+  ctx.restore()
+
+  // 4. 多色温星尘与十字星芒亮星
   const rand = mulberry32(0x5eed1a7)
-  const spacing = 32
-  for (let y = spacing; y < height; y += spacing) {
-    for (let x = spacing; x < width; x += spacing) {
-      const alpha = 0.04 + rand() * 0.025
-      ctx.fillStyle = `rgba(119,93,68,${alpha})`
+  const starCount = Math.min(240, Math.max(110, Math.round((width * height) / 5600)))
+  for (let i = 0; i < starCount; i += 1) {
+    const x = rand() * width
+    const y = rand() * height
+    const tint = STAR_TINTS[Math.floor(rand() * STAR_TINTS.length)]
+    const roll = rand()
+    const radius = roll > 0.96 ? 1.45 : roll > 0.78 ? 0.95 : 0.58
+    const alpha = roll > 0.96 ? 0.78 : 0.18 + rand() * 0.38
+
+    ctx.fillStyle = `rgba(${tint}, ${alpha})`
+    ctx.beginPath()
+    ctx.arc(x, y, radius, 0, TAU)
+    ctx.fill()
+
+    // 极少数主星带柔和星芒十字，增添深空精致感
+    if (roll > 0.972) {
+      const flare = 4.5 + rand() * 3.5
+      ctx.strokeStyle = `rgba(${tint}, ${alpha * 0.38})`
+      ctx.lineWidth = 0.75
       ctx.beginPath()
-      ctx.arc(x + (rand() - 0.5) * 3, y + (rand() - 0.5) * 3, 0.7, 0, TAU)
-      ctx.fill()
+      ctx.moveTo(x - flare, y)
+      ctx.lineTo(x + flare, y)
+      ctx.moveTo(x, y - flare)
+      ctx.lineTo(x, y + flare)
+      ctx.stroke()
     }
   }
 
@@ -149,9 +222,9 @@ function createGlowSprite(radius: number, color: string): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
   const gradient = ctx.createRadialGradient(radius, radius, 0, radius, radius, radius)
-  gradient.addColorStop(0, withAlpha(color, 0.18))
-  gradient.addColorStop(0.28, withAlpha(color, 0.12))
-  gradient.addColorStop(0.62, withAlpha(color, 0.045))
+  gradient.addColorStop(0, withAlpha(color, 0.44))
+  gradient.addColorStop(0.24, withAlpha(color, 0.24))
+  gradient.addColorStop(0.56, withAlpha(color, 0.085))
   gradient.addColorStop(1, withAlpha(color, 0))
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, size, size)

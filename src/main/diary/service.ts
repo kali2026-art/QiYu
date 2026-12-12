@@ -257,7 +257,16 @@ export class DiaryService {
   private async loadPersonaConversations(
     personaId: string | null
   ): Promise<Conversation[]> {
-    const all = await this.loadAllConversations()
-    return all.filter((conversation) => conversation.personaId === personaId)
+    const summaries = await this.deps.repo.list()
+    const matching = summaries.filter((item) => item.personaId === personaId)
+    const result: Conversation[] = []
+    for (const summary of matching) {
+      try {
+        result.push(await this.deps.repo.get(summary.id))
+      } catch {
+        // 单个会话损坏时跳过，不影响其余日记
+      }
+    }
+    return result
   }
 }

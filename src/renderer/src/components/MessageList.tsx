@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatMessage } from '@shared/types'
+import { ArrowDownIcon } from './Icons'
 import MessageItem from './MessageItem'
 
 export interface MessageListProps {
@@ -71,7 +72,7 @@ export default function MessageList({
         onScroll={handleScroll}
         className="h-full overflow-y-auto"
       >
-        <div className="mx-auto flex max-w-[760px] flex-col gap-6 px-6 pb-6 pt-8">
+        <div className="mx-auto flex max-w-[780px] flex-col gap-5 px-6 pb-8 pt-6">
           {messages.map((message) => (
             <MessageItem
               key={message.id}
@@ -93,9 +94,10 @@ export default function MessageList({
         <button
           type="button"
           onClick={scrollToBottom}
-          className="glass-strong interactive absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full px-3.5 py-1 text-xs text-ink-secondary animate-fade-in"
+          className="glass-strong interactive absolute bottom-4 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink animate-fade-in"
         >
-          回到底部
+          <ArrowDownIcon width={13} height={13} />
+          <span>回到底部</span>
         </button>
       )}
     </div>

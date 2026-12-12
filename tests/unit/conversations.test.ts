@@ -131,4 +131,49 @@ describe('ConversationRepo', () => {
   it('读取不存在的会话抛出明确错误', async () => {
     await expect(repo.get('missing')).rejects.toThrow('会话不存在')
   })
+
+  it('截断消息或启动扫描时自动清理未引用的孤儿图片', async () => {
+    const conversation = await repo.create('profile-1', null)
+    const imgDir = join(dataDir, 'images', conversation.id)
+    await mkdir(imgDir, { recursive: true })
+    await writeFile(join(imgDir, 'kept.png'), '1')
+    await writeFile(join(imgDir, 'dropped.png'), '2')
+    await writeFile(join(imgDir, 'orphan-draft.png'), '3')
+
+    await repo.mutate(conversation.id, (draft) => {
+      draft.messages.push(
+        {
+          id: 'u1',
+          role: 'user',
+          kind: 'text',
+          content: '图1',
+          images: [{ id: 'i1', file: 'kept.png', width: 10, height: 10 }],
+          status: 'done',
+          createdAt: 1
+        },
+        {
+          id: 'u2',
+          role: 'user',
+          kind: 'text',
+          content: '图2',
+          images: [{ id: 'i2', file: 'dropped.png', width: 10, height: 10 }],
+          status: 'done',
+          createdAt: 2
+        }
+      )
+    })
+
+    // 截断第二条消息时，dropped.png 自动回收，kept.png 保留
+    await repo.mutate(conversation.id, (draft) => {
+      draft.messages = draft.messages.slice(0, 1)
+    })
+    await expect(stat(join(imgDir, 'kept.png'))).resolves.toBeDefined()
+    await expect(stat(join(imgDir, 'dropped.png'))).rejects.toThrow()
+
+    // 启动初始化扫描时，未发送草稿 orphan-draft.png 也被清理
+    const fresh = new ConversationRepo(dataDir)
+    await fresh.init()
+    await expect(stat(join(imgDir, 'orphan-draft.png'))).rejects.toThrow()
+    await expect(stat(join(imgDir, 'kept.png'))).resolves.toBeDefined()
+  })
 })

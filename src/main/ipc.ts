@@ -133,7 +133,7 @@ export function registerIpc(deps: IpcDeps): void {
     repo,
     imagesRoot,
     emit: send,
-    isChatBusy: () => turnService.isBusy()
+    isChatBusy: (conversationId) => turnService.isConversationBusy(conversationId)
   })
 
   const captioner = new StickerCaptioner({
@@ -161,6 +161,10 @@ export function registerIpc(deps: IpcDeps): void {
 
   ipcMain.handle('config:deleteProfile', async (_event, { id }: { id: string }) => {
     await configStore.deleteProfile(id)
+    const fallback = configStore.getActiveProfileView()?.id
+    if (fallback) {
+      await repo.migrateProfile(id, fallback)
+    }
     return { ok: true }
   })
 
@@ -449,6 +453,29 @@ export function registerIpc(deps: IpcDeps): void {
     }
   )
 
+  ipcMain.handle('window:minimize', () => {
+    getWindow()?.minimize()
+    return { ok: true }
+  })
+
+  ipcMain.handle('window:toggleMaximize', () => {
+    const win = getWindow()
+    if (win) {
+      if (win.isMaximized()) win.unmaximize()
+      else win.maximize()
+    }
+    return { maximized: Boolean(win?.isMaximized()) }
+  })
+
+  ipcMain.handle('window:close', () => {
+    getWindow()?.close()
+    return { ok: true }
+  })
+
+  ipcMain.handle('window:isMaximized', () => ({
+    maximized: Boolean(getWindow()?.isMaximized())
+  }))
+
   ipcMain.handle(
     'config:saveImageProfile',
     (_event, input: ImageProfileInput) => configStore.saveImageProfile(input)
@@ -588,7 +615,7 @@ export function registerIpc(deps: IpcDeps): void {
   )
 
   ipcMain.handle('chat:send', async (_event, input: ChatSendInput) => {
-    if (imageService.isBusy()) {
+    if (imageService.busyConversationId() === input.conversationId) {
       throw new AppError('server', '请先停止当前生成')
     }
     await turnService.start(input)
@@ -610,6 +637,17 @@ export function registerIpc(deps: IpcDeps): void {
         return { imported: [], errors: [] }
       }
       return importChatImages(picked.filePaths, imagesRoot, conversationId)
+    }
+  )
+
+  ipcMain.handle(
+    'chat:image:discard',
+    async (
+      _event,
+      { conversationId, file }: { conversationId: string; file: string }
+    ) => {
+      await repo.discardImageIfUnreferenced(conversationId, file)
+      return { ok: true }
     }
   )
 

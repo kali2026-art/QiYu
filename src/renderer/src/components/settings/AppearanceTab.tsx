@@ -14,7 +14,8 @@ import type {
   WallpaperSettings
 } from '@shared/types'
 import { WALLPAPER_PRESETS } from '@shared/wallpapers'
-import { resolveWallpaper } from '../../lib/wallpaper'
+import { WALLPAPER_POSITION_CSS, resolveWallpaper } from '../../lib/wallpaper'
+import { useWallpaperTheme } from '../../lib/wallpaperTheme'
 import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
@@ -182,14 +183,22 @@ export default function AppearanceTab({
   }
 
   function tileClass(selected: boolean): string {
-    return `relative h-[58px] w-full overflow-hidden rounded-lg border transition-shadow ${
+    return `group relative h-[72px] w-full overflow-hidden rounded-xl border transition-all duration-200 ${
       selected
-        ? 'border-[rgba(192,112,76,0.7)] shadow-[var(--nm-in-xs)]'
-        : 'border-line hover:border-[rgba(192,112,76,0.35)]'
+        ? 'border-accent ring-2 ring-accent/25 shadow-[0_6px_16px_-6px_rgba(194,96,62,0.35)]'
+        : 'border-line hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[0_8px_18px_-8px_rgba(38,28,18,0.16)]'
     }`
   }
 
   const emptyLabel = scope === 'conversation' ? '跟随默认' : '不使用'
+  const effectivePreviewSelection =
+    activeSelection ?? (scope === 'conversation' ? defaultSelection : null)
+  const livePreview = resolveWallpaper(effectivePreviewSelection, assets)
+  const previewPalette = useWallpaperTheme(effectivePreviewSelection, assets)
+  const previewDark = Boolean(previewPalette?.dark)
+  const previewGrad = previewPalette
+    ? `linear-gradient(135deg, ${previewPalette.gradFrom}, ${previewPalette.gradTo})`
+    : 'linear-gradient(135deg, #cc6b49, #ad4e2e)'
 
   return (
     <div className="flex min-h-0 flex-1 gap-5 px-5 py-4">
@@ -269,9 +278,9 @@ export default function AppearanceTab({
             id="wallpaper-preset-heading"
             className="text-xs font-medium text-ink-secondary"
           >
-            内置渐变
+            内置艺术画境
           </h4>
-          <ul className="mt-2 grid grid-cols-3 gap-2">
+          <ul className="mt-2 grid grid-cols-3 gap-2.5">
             <li>
               <button
                 type="button"
@@ -279,9 +288,12 @@ export default function AppearanceTab({
                 aria-label={emptyLabel}
                 disabled={busy}
                 onClick={() => void handleApply(null)}
-                className={`${tileClass(activeSelection === null)} glass-sunken grid place-items-center text-xs text-ink-tertiary`}
+                className={`${tileClass(activeSelection === null)} glass-sunken flex flex-col items-center justify-center gap-0.5 text-xs text-ink-secondary`}
               >
-                {emptyLabel}
+                <span className="font-medium">{emptyLabel}</span>
+                <span aria-hidden="true" className="text-[10px] text-ink-tertiary">
+                  素瓷原色
+                </span>
               </button>
             </li>
             {WALLPAPER_PRESETS.map((preset) => {
@@ -300,15 +312,29 @@ export default function AppearanceTab({
                       void handleApply({ source: 'preset', ref: preset.id })
                     }
                     className={tileClass(selected)}
-                    style={{ backgroundImage: preset.css }}
+                    style={{
+                      backgroundImage: preset.css,
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center'
+                    }}
                   >
-                    <span className="absolute bottom-1 left-1.5 rounded bg-[rgba(255,248,243,0.82)] px-1.5 py-0.5 text-[10px] text-ink-secondary">
-                      {preset.name}
+                    <span className="absolute inset-x-0 bottom-0 flex items-baseline justify-between bg-gradient-to-t from-black/50 via-black/20 to-transparent px-2.5 pb-1.5 pt-4 text-left">
+                      <span className="text-[11.5px] font-semibold text-white drop-shadow-sm">
+                        {preset.name}
+                      </span>
+                      {preset.subtitle && (
+                        <span
+                          aria-hidden="true"
+                          className="text-[9.5px] text-white/85 drop-shadow-sm"
+                        >
+                          {preset.subtitle}
+                        </span>
+                      )}
                     </span>
                     {selected && (
                       <span
                         aria-hidden="true"
-                        className="absolute right-1.5 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[rgba(168,87,58,0.9)] text-[10px] text-[#fff8f3]"
+                        className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/95 text-[10px] font-bold text-accent-deep shadow-sm"
                       >
                         ✓
                       </span>
@@ -483,8 +509,134 @@ export default function AppearanceTab({
         </section>
       </div>
 
-      <aside className="w-[258px] shrink-0 overflow-y-auto">
-        <section className="glass-soft rounded-xl p-3">
+      <aside className="w-[264px] shrink-0 overflow-y-auto">
+        <div
+          aria-hidden="true"
+          className="relative mb-3 h-[126px] overflow-hidden rounded-2xl border border-line-strong shadow-[0_10px_26px_-12px_rgba(38,28,18,0.22)]"
+        >
+          <div
+            className="absolute inset-[-6%]"
+            style={{
+              backgroundImage:
+                livePreview?.background ??
+                'radial-gradient(circle at 18% 12%, #ffffff 0%, transparent 60%), radial-gradient(circle at 86% 20%, #f7dfd0 0%, transparent 56%), linear-gradient(145deg, #f6f3ee, #ebe4da)',
+              backgroundSize: settings.fit,
+              backgroundPosition: WALLPAPER_POSITION_CSS[settings.position],
+              backgroundRepeat: 'no-repeat',
+              filter: livePreview ? `blur(${Math.round(settings.blur * 0.42)}px)` : 'none',
+              transform: 'scale(1.04)'
+            }}
+          />
+          {livePreview && (
+            <div
+              className="absolute inset-0"
+              style={{
+                background: previewDark
+                  ? `rgba(8, 13, 24, ${(settings.scrim * 0.62).toFixed(3)})`
+                  : `rgba(255, 253, 250, ${(settings.scrim * 0.42).toFixed(3)})`
+              }}
+            />
+          )}
+          <div className="relative flex h-full gap-1.5 p-2.5">
+            <div
+              className="flex w-12 shrink-0 flex-col gap-1 rounded-xl border p-1.5 backdrop-blur-md"
+              style={{
+                borderColor: previewDark
+                  ? 'rgba(220,235,255,0.22)'
+                  : 'rgba(255,255,255,0.6)',
+                background: livePreview
+                  ? previewDark
+                    ? 'rgba(15, 24, 42, 0.48)'
+                    : 'rgba(253, 251, 248, 0.48)'
+                  : 'rgba(253, 251, 248, 0.88)'
+              }}
+            >
+              <div
+                className="h-2.5 rounded-[4px]"
+                style={{ background: previewGrad }}
+              />
+              <div
+                className="h-2 rounded-[3px]"
+                style={{
+                  background: previewDark
+                    ? 'rgba(255,255,255,0.16)'
+                    : 'rgba(0,0,0,0.10)'
+                }}
+              />
+              <div
+                className="h-2 w-4/5 rounded-[3px]"
+                style={{
+                  background: previewDark
+                    ? 'rgba(255,255,255,0.10)'
+                    : 'rgba(0,0,0,0.06)'
+                }}
+              />
+            </div>
+            <div
+              className="flex flex-1 flex-col justify-between rounded-xl border p-2"
+              style={{
+                borderColor: previewDark
+                  ? 'rgba(220,235,255,0.20)'
+                  : 'rgba(255,255,255,0.55)',
+                background: livePreview
+                  ? 'rgba(255, 255, 255, 0.08)'
+                  : 'rgba(253, 251, 248, 0.88)'
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className="h-2 w-12 rounded-full"
+                  style={{
+                    background: previewDark
+                      ? 'rgba(255,255,255,0.25)'
+                      : 'rgba(0,0,0,0.16)'
+                  }}
+                />
+                <span
+                  className="rounded-full px-1.5 py-0.2 text-[9px] font-medium shadow-sm backdrop-blur-md"
+                  style={{
+                    background: previewDark
+                      ? 'rgba(15, 24, 42, 0.72)'
+                      : 'rgba(255, 255, 255, 0.82)',
+                    color: previewDark ? '#e6eefb' : '#4a4137'
+                  }}
+                >
+                  全屏透景
+                </span>
+              </div>
+              <div className="space-y-1">
+                <div
+                  className="ml-auto h-3 w-16 rounded-md shadow-sm"
+                  style={{ background: previewGrad }}
+                />
+                <div
+                  className="h-4 w-24 rounded-md border backdrop-blur-md"
+                  style={{
+                    borderColor: previewDark
+                      ? 'rgba(255,255,255,0.14)'
+                      : 'rgba(0,0,0,0.06)',
+                    background: previewDark
+                      ? 'rgba(22, 32, 54, 0.76)'
+                      : 'rgba(255, 255, 255, 0.78)'
+                  }}
+                />
+              </div>
+              <div
+                className="h-3 rounded-md border backdrop-blur-md"
+                style={{
+                  borderColor: previewDark
+                    ? 'rgba(255,255,255,0.18)'
+                    : 'rgba(0,0,0,0.08)',
+                  background: previewDark
+                    ? 'rgba(22, 32, 54, 0.80)'
+                    : 'rgba(255, 255, 255, 0.82)'
+                }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <section className="glass-soft rounded-2xl p-3.5">
           <h4 className="text-xs font-medium text-ink-secondary">显示调整</h4>
 
           <label className="mt-3 block text-xs text-ink-secondary">
@@ -502,7 +654,7 @@ export default function AppearanceTab({
               onChange={(event) =>
                 onChangeSettings({ blur: Number(event.target.value) })
               }
-              className="mt-1.5 w-full accent-[#a8573a]"
+              className="mt-1.5 w-full accent-[var(--accent)]"
             />
           </label>
 
@@ -523,7 +675,7 @@ export default function AppearanceTab({
               onChange={(event) =>
                 onChangeSettings({ scrim: Number(event.target.value) })
               }
-              className="mt-1.5 w-full accent-[#a8573a]"
+              className="mt-1.5 w-full accent-[var(--accent)]"
             />
           </label>
 

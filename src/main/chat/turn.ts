@@ -56,7 +56,8 @@ export interface TurnServiceDeps {
   imagesRoot: string
   emit: (channel: string, payload: unknown) => void
   onTurnComplete?: (conversationId: string, personaId: string | null) => void
-  isBlocked?: () => boolean
+  isBlocked?: (conversationId: string) => boolean
+  maxConcurrency?: number
 }
 
 const IMAGE_MIME: Record<string, string> = {
@@ -71,42 +72,44 @@ const IMAGE_MIME: Record<string, string> = {
 const MAX_IMAGE_MESSAGES = 4
 const MAX_IMAGES = 8
 
-interface ActiveTask {
-  conversationId: string
-  controller: AbortController
-}
+const DEFAULT_MAX_CONCURRENCY = 4
 
 export class TurnService {
-  private active: ActiveTask | null = null
+  private readonly active = new Map<string, AbortController>()
 
   constructor(private readonly deps: TurnServiceDeps) {}
 
   isBusy(): boolean {
-    return this.active !== null
+    return this.active.size > 0
   }
 
   isConversationBusy(conversationId: string): boolean {
-    return this.active?.conversationId === conversationId
+    return this.active.has(conversationId)
   }
 
   abort(conversationId: string): void {
-    if (this.active?.conversationId === conversationId) {
-      this.active.controller.abort()
-    }
+    this.active.get(conversationId)?.abort()
   }
 
   /**
    * 校验并落库本轮消息，随后在后台开始流式生成。
-   * 校验失败直接抛错；返回的 result 在本轮结束时给出最终文本。
+   * 按会话粒度加锁，不同会话（例如桌面端与 QQ 通道）可并发运行。
    */
   async start(input: TurnInput): Promise<{ result: Promise<TurnResult> }> {
     const { configStore, repo, stickerService, isBlocked } = this.deps
-    if (this.active || isBlocked?.()) {
+    if (
+      this.active.has(input.conversationId) ||
+      isBlocked?.(input.conversationId)
+    ) {
       throw new AppError('server', '请先停止当前生成')
+    }
+    const limit = this.deps.maxConcurrency ?? DEFAULT_MAX_CONCURRENCY
+    if (this.active.size >= limit) {
+      throw new AppError('server', '并发生成已达上限，请稍后再试')
     }
 
     const controller = new AbortController()
-    this.active = { conversationId: input.conversationId, controller }
+    this.active.set(input.conversationId, controller)
     try {
       const conversation = await repo.get(input.conversationId)
       const sticker = input.stickerId
@@ -163,7 +166,9 @@ export class TurnService {
 
       return { result }
     } catch (error) {
-      if (this.active?.controller === controller) this.active = null
+      if (this.active.get(input.conversationId) === controller) {
+        this.active.delete(input.conversationId)
+      }
       throw error
     }
   }
@@ -357,7 +362,9 @@ export class TurnService {
             : undefined
       }
     } finally {
-      if (this.active?.controller === controller) this.active = null
+      if (this.active.get(conversationId) === controller) {
+        this.active.delete(conversationId)
+      }
     }
   }
 

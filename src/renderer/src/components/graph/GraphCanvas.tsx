@@ -938,41 +938,55 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
 
         if (node.type === 'domain') {
           const baseAlpha = ctx.globalAlpha
+          // 外层星轨环
+          ctx.beginPath()
+          ctx.arc(sx, sy, screenRadius * 1.32, 0, TAU)
+          ctx.strokeStyle = withAlpha(color, 0.28)
+          ctx.lineWidth = 1
+          ctx.stroke()
+          // 星冕柔光填充
           ctx.beginPath()
           ctx.arc(sx, sy, screenRadius, 0, TAU)
           ctx.fillStyle = color
-          ctx.globalAlpha = baseAlpha * 0.22
+          ctx.globalAlpha = baseAlpha * 0.24
           ctx.fill()
           ctx.globalAlpha = baseAlpha
-          ctx.strokeStyle = withAlpha(color, 0.95)
-          ctx.lineWidth = Math.max(1, 1.6 * k)
+          ctx.strokeStyle = withAlpha(color, 0.92)
+          ctx.lineWidth = Math.max(1.2, 1.7 * Math.sqrt(k))
           ctx.stroke()
-          // 中心亮核
+          // 恒星炽白亮核
           ctx.beginPath()
-          ctx.arc(sx, sy, Math.max(1.6, screenRadius * 0.34), 0, TAU)
-          ctx.fillStyle = 'rgba(255,250,241,0.96)'
+          ctx.arc(sx, sy, Math.max(2, screenRadius * 0.36), 0, TAU)
+          ctx.fillStyle = 'rgba(255,250,240,0.98)'
           ctx.fill()
         } else {
           traceNodeShape(ctx, node, sx, sy, screenRadius)
           if (node.type === 'memory' && !node.enabled) {
-            ctx.globalAlpha *= 0.45
-            ctx.fillStyle = 'rgba(126,112,94,0.32)'
+            ctx.globalAlpha *= 0.42
+            ctx.fillStyle = 'rgba(116,132,160,0.28)'
             ctx.fill()
-            ctx.strokeStyle = withAlpha(color, 0.7)
-            ctx.lineWidth = 1.2
+            ctx.strokeStyle = withAlpha(color, 0.65)
+            ctx.lineWidth = 1.1
             ctx.stroke()
           } else {
             ctx.fillStyle = color
             ctx.fill()
-            ctx.strokeStyle = 'rgba(255,252,247,0.92)'
-            ctx.lineWidth = Math.max(0.8, Math.min(2, 1.1 * Math.sqrt(k)))
+            ctx.strokeStyle = 'rgba(255,255,255,0.42)'
+            ctx.lineWidth = Math.max(0.7, Math.min(1.8, 0.95 * Math.sqrt(k)))
             ctx.stroke()
+            // 核心记忆与锚点内部点缀星芯高光，远看如星辰闪烁
+            if ((isCore || node.type === 'subcategory') && screenRadius >= 3.2) {
+              ctx.beginPath()
+              ctx.arc(sx, sy, Math.max(1.1, screenRadius * 0.36), 0, TAU)
+              ctx.fillStyle = 'rgba(255,253,246,0.9)'
+              ctx.fill()
+            }
           }
           if (isCore) {
             ctx.beginPath()
-            ctx.arc(sx, sy, Math.max(1.4, screenRadius + 1.8), 0, TAU)
-            ctx.strokeStyle = withAlpha(STAR_SEA.accent, 0.85)
-            ctx.lineWidth = 1.1
+            ctx.arc(sx, sy, Math.max(1.8, screenRadius + 2.2), 0, TAU)
+            ctx.strokeStyle = withAlpha(STAR_SEA.accent, 0.82)
+            ctx.lineWidth = 1.15
             ctx.stroke()
           }
         }
@@ -1160,7 +1174,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
           ctx.globalAlpha *= 0.45 + 0.55 * (simRatioById.get(node.id) ?? 1)
 
           if (onRing) {
-            ctx.strokeStyle = 'rgba(112,91,70,0.22)'
+            ctx.strokeStyle = withAlpha(nodeColor(node), 0.35)
             ctx.lineWidth = 1
             ctx.beginPath()
             ctx.moveTo(sx, sy)
@@ -1168,18 +1182,21 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
             ctx.stroke()
           }
 
-          // 领域名压在光晕色块上容易糊，垫一层深色底牌
+          // 领域名采用半透明曜石琉璃铭牌 + 领域色细描边
           if (node.type === 'domain') {
             const plateX =
               align === 'right'
-                ? labelX - textWidth - 5
+                ? labelX - textWidth - 7
                 : align === 'center'
-                  ? labelX - textWidth / 2 - 5
-                  : labelX - 5
-            ctx.fillStyle = 'rgba(250,246,239,0.92)'
+                  ? labelX - textWidth / 2 - 7
+                  : labelX - 7
+            ctx.fillStyle = 'rgba(11, 17, 32, 0.84)'
+            ctx.strokeStyle = withAlpha(nodeColor(node), 0.48)
+            ctx.lineWidth = 1
             ctx.beginPath()
-            ctx.roundRect(plateX, labelY - 9, textWidth + 10, 18, 9)
+            ctx.roundRect(plateX, labelY - 10, textWidth + 14, 20, 10)
             ctx.fill()
+            ctx.stroke()
           }
 
           ctx.textAlign = align
@@ -1854,30 +1871,38 @@ function drawTooltip(
   boxX = Math.max(8, boxX)
   boxY = Math.max(8, boxY)
 
-  ctx.fillStyle = 'rgba(250,246,239,0.97)'
+  const accentColor = nodeColor(node)
+  ctx.fillStyle = 'rgba(10, 15, 29, 0.94)'
   ctx.beginPath()
-  ctx.roundRect(boxX, boxY, boxWidth, boxHeight, 8)
+  ctx.roundRect(boxX, boxY, boxWidth + 4, boxHeight, 10)
   ctx.fill()
-  ctx.strokeStyle = 'rgba(112,91,70,0.22)'
+  ctx.strokeStyle = withAlpha(accentColor, 0.45)
   ctx.lineWidth = 1
   ctx.stroke()
 
+  // 左侧宝石色指示条
+  ctx.fillStyle = accentColor
+  ctx.beginPath()
+  ctx.roundRect(boxX + 3.5, boxY + 6, 2.5, boxHeight - 12, 2)
+  ctx.fill()
+
+  const textX = boxX + padding + 3
   let cursorY = boxY + padding + 3
   ctx.textBaseline = 'middle'
   ctx.font = `600 11px ${CANVAS_FONT}`
-  ctx.fillStyle = '#40362c'
-  ctx.fillText(titleText, boxX + padding, cursorY)
+  ctx.fillStyle = '#f8fafc'
+  ctx.fillText(titleText, textX, cursorY)
 
   ctx.font = `11px ${CANVAS_FONT}`
   if (bodyText) {
     cursorY += 17
-    ctx.fillStyle = 'rgba(81,69,56,0.82)'
-    ctx.fillText(bodyText, boxX + padding, cursorY)
+    ctx.fillStyle = 'rgba(203, 215, 236, 0.9)'
+    ctx.fillText(bodyText, textX, cursorY)
   }
   if (metaText) {
     cursorY += 17
-    ctx.fillStyle = 'rgba(151,83,53,0.9)'
-    ctx.fillText(metaText, boxX + padding, cursorY)
+    ctx.fillStyle = '#f6b36b'
+    ctx.fillText(metaText, textX, cursorY)
   }
 
   ctx.restore()

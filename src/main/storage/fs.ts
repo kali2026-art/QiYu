@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readdir, readFile, rename, rm, stat, writeFile, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
@@ -21,9 +22,14 @@ export async function atomicWriteJson(
   data: unknown
 ): Promise<void> {
   await ensureDir(dirname(file))
-  const tmp = `${file}.tmp`
-  await writeFile(tmp, JSON.stringify(data, null, 2), 'utf8')
-  await rename(tmp, file)
+  const tmp = `${file}.${randomUUID().slice(0, 8)}.tmp`
+  try {
+    await writeFile(tmp, JSON.stringify(data, null, 2), 'utf8')
+    await rename(tmp, file)
+  } catch (error) {
+    await rm(tmp, { force: true }).catch(() => undefined)
+    throw error
+  }
 }
 
 export async function removeIfExists(target: string): Promise<void> {

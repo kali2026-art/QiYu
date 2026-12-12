@@ -1,3 +1,5 @@
+import { QiyuLogoIcon } from './Icons'
+
 export interface EmptyStateProps {
   hasProfile: boolean
   onPick: (prompt: string) => void
@@ -19,23 +21,33 @@ export default function EmptyState({
     <div className="animate-fade-in flex h-full flex-col items-center justify-center px-6 text-center">
       <div
         aria-hidden="true"
-        className="glass glass-sheen mb-6 flex h-16 w-16 items-center justify-center rounded-[22px] text-2xl text-accent"
+        className="relative mb-5 flex h-16 w-16 items-center justify-center rounded-[22px] border border-line-strong bg-[var(--surface-raised)] text-accent backdrop-blur-xl shadow-[0_14px_30px_-10px_var(--accent-shadow)]"
       >
-        ✧
+        <QiyuLogoIcon width={28} height={28} strokeWidth={1.65} />
       </div>
-      <p className="serif text-2xl">今天想聊点什么？</p>
-      <p className="mt-2 text-sm text-ink-secondary">所有对话都保存在本机。</p>
+      <p className="serif text-[26px] font-semibold tracking-tight text-ink">
+        今天想聊点什么？
+      </p>
+      <p className="mt-1.5 text-[13.5px] text-ink-secondary">
+        所有对话都保存在本机。
+      </p>
 
-      <div className="mt-8 grid w-full max-w-[560px] gap-2.5">
+      <div className="mt-8 grid w-full max-w-[540px] gap-2.5">
         {EXAMPLES.map((example, index) => (
           <button
             key={example}
             type="button"
             onClick={() => onPick(example)}
-            style={{ animationDelay: `${index * 50}ms` }}
-            className="glass-soft interactive animate-rise rounded-2xl px-4 py-2.5 text-left text-sm text-ink-secondary hover:text-ink"
+            style={{ animationDelay: `${index * 55}ms` }}
+            className="glass-field interactive animate-rise group flex items-center justify-between rounded-2xl px-4 py-3 text-left text-[13.5px] text-ink-secondary hover:border-accent/30 hover:text-ink"
           >
-            {example}
+            <span>{example}</span>
+            <span
+              aria-hidden="true"
+              className="text-xs text-ink-tertiary opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-accent group-hover:opacity-100"
+            >
+              →
+            </span>
           </button>
         ))}
       </div>
@@ -44,7 +56,7 @@ export default function EmptyState({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="mt-6 text-sm text-accent underline"
+          className="glass-field interactive mt-6 rounded-full border-accent/25 px-4 py-1.5 text-xs font-medium text-accent-deep hover:border-accent/45"
         >
           先添加模型配置
         </button>

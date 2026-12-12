@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import {
   createServer,
@@ -23,6 +24,14 @@ import { QqSessionStore } from './sessions'
 
 const MAX_BODY_BYTES = 1024 * 1024
 const MAX_DEDUPE_IDS = 200
+const MAX_QQ_CONCURRENCY = 2
+
+function safeTokenEquals(actual: string, expected: string): boolean {
+  const a = Buffer.from(actual, 'utf8')
+  const b = Buffer.from(expected, 'utf8')
+  if (a.length !== b.length) return false
+  return timingSafeEqual(a, b)
+}
 
 export interface QqEvent {
   post_type?: string
@@ -69,6 +78,8 @@ export class QqService {
   private readonly sessions: QqSessionStore
   private readonly client: OneBotClient
   private readonly pending = new Map<string, Promise<void>>()
+  private activeTurns = 0
+  private readonly waitQueue: Array<() => void> = []
   private readonly recentIds = new Set<string>()
   private readonly status: QqStatus = {
     running: false,
@@ -201,11 +212,12 @@ export class QqService {
     const header = req.headers.authorization
     if (typeof header === 'string') {
       const value = header.replace(/^(Bearer|Token)\s+/i, '').trim()
-      if (value === token) return true
+      if (safeTokenEquals(value, token)) return true
     }
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-      return url.searchParams.get('access_token') === token
+      const queryToken = url.searchParams.get('access_token')
+      return queryToken !== null && safeTokenEquals(queryToken, token)
     } catch {
       return false
     }
@@ -285,11 +297,29 @@ export class QqService {
     return next
   }
 
+  private async acquireSlot(): Promise<void> {
+    if (this.activeTurns < MAX_QQ_CONCURRENCY) {
+      this.activeTurns += 1
+      return
+    }
+    await new Promise<void>((resolve) => {
+      this.waitQueue.push(resolve)
+    })
+    this.activeTurns += 1
+  }
+
+  private releaseSlot(): void {
+    this.activeTurns = Math.max(0, this.activeTurns - 1)
+    const next = this.waitQueue.shift()
+    next?.()
+  }
+
   private async runTurn(
     target: QqTarget,
     text: string,
     event: QqEvent
   ): Promise<void> {
+    await this.acquireSlot()
     this.status.lastMessageAt = Date.now()
     try {
       const conversationId = await this.sessions.ensure(target.key, () =>
@@ -325,6 +355,7 @@ export class QqService {
         () => undefined
       )
     } finally {
+      this.releaseSlot()
       this.deps.emit('conversations:changed', null)
       this.publish()
     }

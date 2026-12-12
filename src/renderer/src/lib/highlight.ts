@@ -1,4 +1,4 @@
-import type { Highlighter } from 'shiki'
+import type { Highlighter } from 'shiki/bundle/web'
 
 export interface HighlightToken {
   content: string
@@ -19,14 +19,34 @@ const ALIASES: Record<string, string> = {
 
 let highlighterPromise: Promise<Highlighter> | null = null
 const loadedLanguages = new Set<string>()
+const loadingLanguages = new Map<string, Promise<void>>()
 
 async function getHighlighter(): Promise<Highlighter> {
   if (!highlighterPromise) {
-    highlighterPromise = import('shiki').then(({ createHighlighter }) =>
+    highlighterPromise = import('shiki/bundle/web').then(({ createHighlighter }) =>
       createHighlighter({ themes: ['github-light'], langs: [] })
     )
   }
   return highlighterPromise
+}
+
+async function ensureLanguage(highlighter: Highlighter, lang: string): Promise<void> {
+  if (loadedLanguages.has(lang)) return
+  const existing = loadingLanguages.get(lang)
+  if (existing) {
+    await existing
+    return
+  }
+  const task = highlighter
+    .loadLanguage(lang as unknown as Parameters<Highlighter['loadLanguage']>[0])
+    .then(() => {
+      loadedLanguages.add(lang)
+    })
+    .finally(() => {
+      loadingLanguages.delete(lang)
+    })
+  loadingLanguages.set(lang, task)
+  await task
 }
 
 export async function highlightCode(
@@ -41,14 +61,7 @@ export async function highlightCode(
 
   try {
     const highlighter = await getHighlighter()
-
-    if (!loadedLanguages.has(lang)) {
-      // shiki 的语言参数是字符串字面量联合类型，这里按字符串传入
-      await highlighter.loadLanguage(
-        lang as unknown as Parameters<Highlighter['loadLanguage']>[0]
-      )
-      loadedLanguages.add(lang)
-    }
+    await ensureLanguage(highlighter, lang)
 
     type TokenizeOptions = NonNullable<Parameters<Highlighter['codeToTokensBase']>[1]>
 

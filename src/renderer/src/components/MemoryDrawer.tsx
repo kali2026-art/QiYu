@@ -168,7 +168,7 @@ export default function MemoryDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex animate-fade-in justify-end bg-[rgba(74,58,44,0.20)] backdrop-blur-[3px]"
+      className="fixed inset-0 z-40 flex animate-fade-in justify-end bg-[rgba(18,16,14,0.28)] backdrop-blur-[4px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -375,7 +375,7 @@ export default function MemoryDrawer({
                 type="button"
                 onClick={() => void submitAdd()}
                 disabled={Boolean(draftError)}
-                className="interactive rounded-lg bg-[linear-gradient(142deg,#d1845b,#a8573a)] px-2.5 py-1 text-xs text-[#fff8f3] shadow-[4px_4px_11px_rgba(168,110,80,0.42),-3px_-3px_9px_rgba(255,255,255,0.7)] disabled:opacity-40 disabled:shadow-none"
+                className="interactive btn-accent rounded-lg px-2.5 py-1 text-xs disabled:opacity-40 disabled:shadow-none"
               >
                 添加
               </button>

@@ -27,7 +27,6 @@ import type {
   MemoryRebuildResult,
   WallpaperSelection
 } from '../shared/types'
-import { findWallpaperPreset } from '../shared/wallpapers'
 import { cleanupStaleTmp, ensureDir } from './storage/fs'
 import { ConfigStore } from './storage/config'
 import { ConversationRepo } from './storage/conversations'
@@ -170,13 +169,8 @@ async function bootstrap(): Promise<void> {
     nativeWallpaperCodec
   )
 
-  const tintTitleBar = (selection: WallpaperSelection | null): void => {
-    if (process.platform !== 'win32' || !mainWindow) return
-    mainWindow.setTitleBarOverlay({
-      color: resolveTitleBarColor(selection, wallpaperService, configStore),
-      symbolColor: '#4a4137',
-      height: 40
-    })
+  const tintTitleBar = (_selection: WallpaperSelection | null): void => {
+    // Windows/Linux 已改用无边框透明自绘窗口控制按钮，无需再覆盖原生纯色色块
   }
 
   const stickerService = new StickerService(stickersDir, configStore)
@@ -272,17 +266,14 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     show: false,
-    backgroundColor: '#ece2d1',
-    titleBarStyle: 'hidden',
+    backgroundColor: '#f5f2ec',
     ...(isMac
-      ? { trafficLightPosition: { x: 14, y: 13 } }
+      ? {
+          titleBarStyle: 'hidden',
+          trafficLightPosition: { x: 14, y: 13 }
+        }
       : {
-          titleBarOverlay: {
-            // 与标题条右上角环境光底色对齐（暖粉），避免系统按钮区出现色块
-            color: '#f3d4ca',
-            symbolColor: '#4a4137',
-            height: 40
-          }
+          frame: false
         }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -307,6 +298,16 @@ function createWindow(): void {
   })
   mainWindow.webContents.on('did-finish-load', revealWindow)
   setTimeout(revealWindow, 3000)
+  const notifyMaximized = (): void => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    mainWindow.webContents.send('window:maximized', {
+      maximized: mainWindow.isMaximized()
+    })
+  }
+  mainWindow.on('maximize', notifyMaximized)
+  mainWindow.on('unmaximize', notifyMaximized)
+  mainWindow.on('enter-full-screen', notifyMaximized)
+  mainWindow.on('leave-full-screen', notifyMaximized)
   mainWindow.on('closed', () => {
     mainWindow = null
   })
@@ -329,9 +330,6 @@ function createWindow(): void {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
-
-const WARM_TITLEBAR = { r: 243, g: 212, b: 202 }
-const FALLBACK_TITLEBAR = '#f3d4ca'
 
 const nativeWallpaperCodec: WallpaperImageCodec = {
   async normalize(file, maxEdge) {
@@ -362,74 +360,4 @@ function hasAlphaChannel(image: Electron.NativeImage): boolean {
     if (bitmap[index] < 255) return true
   }
   return false
-}
-
-function resolveTitleBarColor(
-  selection: WallpaperSelection | null,
-  service: WallpaperService,
-  config: ConfigStore
-): string {
-  if (!selection) return FALLBACK_TITLEBAR
-
-  let sampled: { r: number; g: number; b: number } | null = null
-  if (selection.source === 'preset') {
-    const preset = findWallpaperPreset(selection.ref)
-    sampled = preset ? hexToRgb(preset.overlay) : null
-  } else {
-    const file = service.resolveFileById(selection.ref)
-    sampled = file ? sampleImageColor(file) : null
-  }
-  if (!sampled) return FALLBACK_TITLEBAR
-
-  const scrim = config.getWallpaperConfig().settings.scrim
-  return rgbToHex(mixColor(sampled, WARM_TITLEBAR, scrim + 0.3))
-}
-
-function sampleImageColor(file: string): { r: number; g: number; b: number } | null {
-  const image = nativeImage.createFromPath(file)
-  if (image.isEmpty()) return null
-  const bitmap = image.resize({ width: 8, height: 8, quality: 'good' }).toBitmap()
-  let r = 0
-  let g = 0
-  let b = 0
-  const pixels = Math.floor(bitmap.length / 4)
-  if (pixels === 0) return null
-  for (let index = 0; index < pixels; index += 1) {
-    const offset = index * 4
-    b += bitmap[offset]
-    g += bitmap[offset + 1]
-    r += bitmap[offset + 2]
-  }
-  return {
-    r: Math.round(r / pixels),
-    g: Math.round(g / pixels),
-    b: Math.round(b / pixels)
-  }
-}
-
-function hexToRgb(hex: string): { r: number; g: number; b: number } {
-  const value = hex.replace('#', '')
-  return {
-    r: parseInt(value.slice(0, 2), 16),
-    g: parseInt(value.slice(2, 4), 16),
-    b: parseInt(value.slice(4, 6), 16)
-  }
-}
-
-function mixColor(
-  from: { r: number; g: number; b: number },
-  to: { r: number; g: number; b: number },
-  weight: number
-): { r: number; g: number; b: number } {
-  const ratio = Math.min(1, Math.max(0, weight))
-  return {
-    r: Math.round(from.r + (to.r - from.r) * ratio),
-    g: Math.round(from.g + (to.g - from.g) * ratio),
-    b: Math.round(from.b + (to.b - from.b) * ratio)
-  }
-}
-
-function rgbToHex(color: { r: number; g: number; b: number }): string {
-  const toHex = (value: number): string => value.toString(16).padStart(2, '0')
-  return `#${toHex(color.r)}${toHex(color.g)}${toHex(color.b)}`
 }

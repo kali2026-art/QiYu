@@ -32,6 +32,7 @@ import PersonasTab from './settings/PersonasTab'
 import QqTab from './settings/QqTab'
 import StickersTab from './settings/StickersTab'
 import VoiceTab from './settings/VoiceTab'
+import { CloseIcon } from './Icons'
 
 export interface SettingsDialogProps {
   profiles: ModelProfileView[]
@@ -223,25 +224,25 @@ export default function SettingsDialog({
       aria-modal="true"
       aria-label="设置"
       onKeyDown={handleKeyDown}
-      className="fixed inset-0 z-20 flex animate-fade-in items-center justify-center bg-[rgba(74,58,44,0.20)] backdrop-blur-[3px]"
+      className="fixed inset-0 z-30 flex animate-fade-in items-center justify-center bg-[rgba(28,22,18,0.28)] backdrop-blur-[6px]"
     >
-      <div className="glass-strong animate-pop-in flex h-[560px] w-[860px] flex-col rounded-[26px]">
-        <header className="flex items-center justify-between border-b border-line px-5 py-3">
-          <h2 className="serif text-lg">设置</h2>
+      <div className="glass-strong animate-pop-in flex h-[580px] w-[880px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[24px]">
+        <header className="flex items-center justify-between border-b border-line bg-[var(--surface)] px-5 py-3.5">
+          <h2 className="serif text-[17px] font-semibold text-ink">设置</h2>
           <button
             type="button"
             aria-label="关闭设置"
             onClick={onClose}
-            className="interactive rounded-lg px-2 py-0.5 text-lg leading-none text-ink-secondary hover:bg-accent-soft hover:text-ink"
+            className="interactive grid h-7 w-7 place-items-center rounded-lg text-ink-secondary hover:bg-accent-soft hover:text-ink"
           >
-            ×
+            <CloseIcon width={15} height={15} />
           </button>
         </header>
 
         <div
           role="tablist"
           aria-label="设置分类"
-          className="flex shrink-0 gap-[5px] px-4 pt-3"
+          className="flex shrink-0 gap-1 border-b border-line/70 bg-[var(--surface-deep)] px-4 py-2"
         >
           {TABS.map((tab) => (
             <button
@@ -250,10 +251,10 @@ export default function SettingsDialog({
               type="button"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`interactive rounded-[11px] px-3.5 py-2 text-xs font-semibold ${
+              className={`interactive rounded-xl px-3.5 py-1.5 text-xs font-medium ${
                 activeTab === tab.id
-                  ? 'bg-[var(--surface-raised)] text-accent-deep shadow-[var(--nm-out-xs)]'
-                  : 'text-ink-tertiary hover:text-ink-secondary'
+                  ? 'bg-[var(--surface-raised)] text-accent-deep shadow-[0_1px_4px_rgba(0,0,0,0.12)]'
+                  : 'text-ink-secondary hover:bg-[var(--surface-card)] hover:text-ink'
               }`}
             >
               {tab.label}

@@ -793,6 +793,7 @@ export interface AppApi {
     images?: ImageAttachment[]
   }): Promise<{ ok: true }>
   pickChatImages(conversationId: string): Promise<ChatImageImportResult>
+  discardChatImage?(conversationId: string, file: string): Promise<{ ok: true }>
   abortChat(conversationId: string): Promise<{ ok: true }>
   onChatDelta(
     cb: (payload: { conversationId: string; messageId: string; delta: string }) => void
@@ -843,6 +844,11 @@ export interface AppApi {
   ): Promise<{ ok: true }>
   saveWallpaperSettings(settings: WallpaperSettings): Promise<{ ok: true }>
   tintTitleBar(selection: WallpaperSelection | null): Promise<{ ok: true }>
+  minimizeWindow?(): Promise<{ ok: true }>
+  toggleMaximizeWindow?(): Promise<{ maximized: boolean }>
+  closeWindow?(): Promise<{ ok: true }>
+  isWindowMaximized?(): Promise<{ maximized: boolean }>
+  onWindowMaximized?(cb: (payload: { maximized: boolean }) => void): () => void
   getQqStatus(): Promise<QqStatus>
   saveQqConfig(input: QqConfigInput): Promise<QqStatus>
   onQqStatus(cb: (payload: QqStatus) => void): () => void

@@ -32,7 +32,7 @@ export interface ImageServiceDeps {
   imagesRoot: string
   emit: (channel: string, payload: unknown) => void
   createAdapter?: (provider: ImageProvider) => ImageAdapter
-  isChatBusy?: () => boolean
+  isChatBusy?: (conversationId: string) => boolean
   timeoutMs?: number
 }
 
@@ -108,7 +108,7 @@ export class ImageService {
   }
 
   async generate(input: ImageGenerateInput): Promise<{ ok: true }> {
-    if (this.active || this.deps.isChatBusy?.()) {
+    if (this.active || this.deps.isChatBusy?.(input.conversationId)) {
       throw new AppError('server', '请先停止当前生成')
     }
 

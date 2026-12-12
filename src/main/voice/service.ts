@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto'
-import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, stat, unlink, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PersonaVoice, VoiceAttachment, VoiceConfigInput } from '../../shared/types'
 import {
@@ -66,8 +66,11 @@ export class VoiceService {
     const voice = this.effectiveVoice(secret.model, profile.voice)
     const key = this.cacheKey(secret.baseUrl, secret.model, voice, profile.styleHint, text)
     const file = `${key}.wav`
-    const cached = await readFile(join(this.deps.voiceDir, file)).catch(() => null)
+    const target = join(this.deps.voiceDir, file)
+    const cached = await readFile(target).catch(() => null)
     if (cached && cached.length > 0) {
+      const now = new Date()
+      void utimes(target, now, now).catch(() => undefined)
       return { file, duration: wavDuration(cached), voice, text }
     }
 
@@ -135,7 +138,8 @@ export class VoiceService {
     const file = `${key}.wav`
 
     try {
-      const cached = await readFile(join(this.deps.voiceDir, file)).catch(() => null)
+      const target = join(this.deps.voiceDir, file)
+      const cached = await readFile(target).catch(() => null)
       if (!cached || cached.length === 0) {
         const inflight = this.pending.get(key)
         if (inflight) {
@@ -153,6 +157,9 @@ export class VoiceService {
           this.pending.set(key, task)
           await task
         }
+      } else {
+        const now = new Date()
+        void utimes(target, now, now).catch(() => undefined)
       }
       return { ok: true, message: '试听已生成', sampleUrl: voiceMediaUrl(file) }
     } catch (error) {
@@ -172,15 +179,31 @@ export class VoiceService {
       return
     }
 
+    const testFiles: { file: string; mtime: number }[] = []
     const files: { file: string; mtime: number }[] = []
     for (const file of entries) {
       if (!/\.(wav|mp3)$/i.test(file)) continue
       try {
         const info = await stat(join(this.deps.voiceDir, file))
-        if (info.isFile()) files.push({ file, mtime: info.mtimeMs })
+        if (!info.isFile()) continue
+        if (file.startsWith('test-')) {
+          testFiles.push({ file, mtime: info.mtimeMs })
+        } else {
+          files.push({ file, mtime: info.mtimeMs })
+        }
       } catch {
         // 文件在扫描期间被删除，忽略
       }
+    }
+
+    // 清理连接测试产生的临时试听文件（仅保留最新 1 个），避免挤占对话语音缓存
+    if (testFiles.length > 1) {
+      testFiles.sort((a, b) => b.mtime - a.mtime)
+      await Promise.all(
+        testFiles.slice(1).map((item) =>
+          unlink(join(this.deps.voiceDir, item.file)).catch(() => undefined)
+        )
+      )
     }
 
     if (files.length <= this.cacheLimit) return

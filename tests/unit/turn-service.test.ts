@@ -25,13 +25,19 @@ function fixture() {
 }
 
 describe('TurnService lifecycle', () => {
-  it('reserves the slot before reading a conversation and releases it on setup failure', async () => {
+  it('reserves the slot per conversation and allows other conversations concurrently', async () => {
     const f = fixture()
     let reject!: (error: Error) => void
     f.get.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
     const first = f.service.start({ conversationId: 'c1', content: 'hello' })
     expect(f.service.isBusy()).toBe(true)
-    await expect(f.service.start({ conversationId: 'c2', content: 'hello' })).rejects.toThrow('请先停止')
+    expect(f.service.isConversationBusy('c1')).toBe(true)
+    expect(f.service.isConversationBusy('c2')).toBe(false)
+    await expect(f.service.start({ conversationId: 'c1', content: 'again' })).rejects.toThrow('请先停止')
+
+    const second = await f.service.start({ conversationId: 'c2', content: 'parallel' })
+    expect((await second.result).status).toBe('done')
+
     reject(new Error('read failed'))
     await expect(first).rejects.toThrow('read failed')
     expect(f.service.isBusy()).toBe(false)

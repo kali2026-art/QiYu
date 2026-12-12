@@ -1,7 +1,7 @@
 import { AppError } from '../errors'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import type {
   Conversation,
   ConversationSummary,
@@ -17,11 +17,27 @@ import {
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/
 
+interface ConversationIndexEntry {
+  summary: ConversationSummary
+  wallpaperFileRef: string | null
+}
+
+function collectReferencedImages(conversation: Conversation): Set<string> {
+  const files = new Set<string>()
+  for (const message of conversation.messages) {
+    for (const image of message.images ?? []) {
+      if (image.file) files.add(image.file)
+    }
+  }
+  return files
+}
+
 export class ConversationRepo {
   private readonly dir: string
   private readonly imagesDir: string
   private readonly memoriesDir: string
   private readonly queue = new KeyedQueue()
+  private index: Map<string, ConversationIndexEntry> | null = null
 
   constructor(private readonly dataDir: string) {
     this.dir = join(dataDir, 'conversations')
@@ -32,6 +48,7 @@ export class ConversationRepo {
   async init(): Promise<{ corrupted: number }> {
     await ensureDir(this.dir)
     let corrupted = 0
+    const nextIndex = new Map<string, ConversationIndexEntry>()
     const files = (await readdir(this.dir)).filter((name) =>
       name.endsWith('.json')
     )
@@ -51,32 +68,25 @@ export class ConversationRepo {
         if (normalized.changed) {
           await atomicWriteJson(path, normalized.conversation)
         }
+        nextIndex.set(
+          normalized.conversation.id,
+          this.toIndexEntry(normalized.conversation)
+        )
+        await this.sweepUnreferencedImages(normalized.conversation)
       } catch {
         corrupted += 1
       }
     }
 
+    this.index = nextIndex
     return { corrupted }
   }
 
   async list(): Promise<ConversationSummary[]> {
-    await ensureDir(this.dir)
-    const files = (await readdir(this.dir)).filter((name) =>
-      name.endsWith('.json')
+    const index = await this.ensureIndex()
+    return Array.from(index.values(), (entry) => ({ ...entry.summary })).sort(
+      (a, b) => b.updatedAt - a.updatedAt
     )
-    const summaries: ConversationSummary[] = []
-
-    for (const file of files) {
-      try {
-        const conversation = await readJson<Conversation>(join(this.dir, file))
-        if (!conversation) continue
-        summaries.push(this.toSummary(conversation))
-      } catch {
-        // 损坏文件在列表阶段跳过，由 init 统一统计
-      }
-    }
-
-    return summaries.sort((a, b) => b.updatedAt - a.updatedAt)
   }
 
   async get(id: string): Promise<Conversation> {
@@ -113,6 +123,7 @@ export class ConversationRepo {
       if (!conversation) throw new AppError('not_found', '会话不存在')
       conversation.title = title
       await atomicWriteJson(file, conversation)
+      this.index?.set(id, this.toIndexEntry(conversation))
       return this.toSummary(conversation)
     })
   }
@@ -123,6 +134,7 @@ export class ConversationRepo {
       await removeIfExists(file)
       await removeIfExists(join(this.imagesDir, id))
       await removeIfExists(join(this.memoriesDir, id))
+      this.index?.delete(id)
     })
   }
 
@@ -149,32 +161,43 @@ export class ConversationRepo {
   }
 
   async countWallpaperUsage(assetId: string): Promise<number> {
-    await ensureDir(this.dir)
-    const files = (await readdir(this.dir)).filter((name) =>
-      name.endsWith('.json')
-    )
+    const index = await this.ensureIndex()
     let count = 0
-    for (const file of files) {
-      try {
-        const conversation = await readJson<Conversation>(join(this.dir, file))
-        if (
-          conversation?.wallpaper?.source === 'file' &&
-          conversation.wallpaper.ref === assetId
-        ) {
-          count += 1
-        }
-      } catch {
-        // 损坏文件不计入引用
-      }
+    for (const entry of index.values()) {
+      if (entry.wallpaperFileRef === assetId) count += 1
     }
     return count
   }
 
+  async migrateProfile(deletedProfileId: string, fallbackProfileId: string): Promise<void> {
+    const summaries = await this.list()
+    for (const item of summaries) {
+      if (item.profileId === deletedProfileId) {
+        await this.setProfile(item.id, fallbackProfileId).catch(() => undefined)
+      }
+    }
+  }
+
+  async discardImageIfUnreferenced(id: string, fileName: string): Promise<void> {
+    const file = this.fileOf(id)
+    await this.queue.run(id, async () => {
+      const root = resolve(this.imagesDir, id)
+      const target = resolve(root, fileName)
+      if (!target.startsWith(`${root}${sep}`)) return
+      const conversation = await readJson<Conversation>(file)
+      if (conversation && collectReferencedImages(conversation).has(fileName)) {
+        return
+      }
+      await removeIfExists(target).catch(() => undefined)
+    })
+  }
+
   async save(conversation: Conversation): Promise<void> {
     const file = this.fileOf(conversation.id)
-    await this.queue.run(conversation.id, () =>
-      atomicWriteJson(file, conversation)
-    )
+    await this.queue.run(conversation.id, async () => {
+      await atomicWriteJson(file, conversation)
+      this.index?.set(conversation.id, this.toIndexEntry(conversation))
+    })
   }
 
   async mutate(
@@ -185,11 +208,71 @@ export class ConversationRepo {
     return this.queue.run(id, async () => {
       const conversation = await readJson<Conversation>(file)
       if (!conversation) throw new AppError('not_found', '会话不存在')
+      const beforeImages = collectReferencedImages(conversation)
       fn(conversation)
       conversation.updatedAt = Date.now()
       await atomicWriteJson(file, conversation)
+      this.index?.set(id, this.toIndexEntry(conversation))
+
+      const afterImages = collectReferencedImages(conversation)
+      for (const oldFile of beforeImages) {
+        if (!afterImages.has(oldFile)) {
+          const root = resolve(this.imagesDir, id)
+          const target = resolve(root, oldFile)
+          if (target.startsWith(`${root}${sep}`)) {
+            await removeIfExists(target).catch(() => undefined)
+          }
+        }
+      }
       return conversation
     })
+  }
+
+  private async ensureIndex(): Promise<Map<string, ConversationIndexEntry>> {
+    if (this.index) return this.index
+    await ensureDir(this.dir)
+    const built = new Map<string, ConversationIndexEntry>()
+    const files = (await readdir(this.dir)).filter((name) =>
+      name.endsWith('.json')
+    )
+    for (const file of files) {
+      try {
+        const conversation = await readJson<Conversation>(join(this.dir, file))
+        if (!conversation) continue
+        const normalized = this.normalize(conversation).conversation
+        built.set(normalized.id, this.toIndexEntry(normalized))
+      } catch {
+        // 损坏文件在列表阶段跳过，由 init 统一统计
+      }
+    }
+    this.index = built
+    return built
+  }
+
+  private async sweepUnreferencedImages(conversation: Conversation): Promise<void> {
+    const folder = join(this.imagesDir, conversation.id)
+    let entries: string[]
+    try {
+      entries = await readdir(folder)
+    } catch {
+      return
+    }
+    if (entries.length === 0) return
+    const referenced = collectReferencedImages(conversation)
+    for (const name of entries) {
+      if (name.endsWith('.tmp') || referenced.has(name)) continue
+      await removeIfExists(join(folder, name)).catch(() => undefined)
+    }
+  }
+
+  private toIndexEntry(conversation: Conversation): ConversationIndexEntry {
+    return {
+      summary: this.toSummary(conversation),
+      wallpaperFileRef:
+        conversation.wallpaper?.source === 'file'
+          ? conversation.wallpaper.ref
+          : null
+    }
   }
 
   private fileOf(id: string): string {

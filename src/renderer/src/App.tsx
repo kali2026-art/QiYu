@@ -1,11 +1,15 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import {
   DEFAULT_QQ_CONFIG,
   DEFAULT_STICKER_CAPTION_CONFIG,
   DEFAULT_VOICE_CONFIG,
   DEFAULT_WALLPAPER_SETTINGS
 } from '@shared/types'
-import type { StickerCaptionConfigView, VoiceConfigView } from '@shared/types'
+import type {
+  ModelProfileView,
+  StickerCaptionConfigView,
+  VoiceConfigView
+} from '@shared/types'
 import AmbientBackground from './components/AmbientBackground'
 import ChatHeader from './components/ChatHeader'
 import Composer from './components/Composer'
@@ -21,6 +25,11 @@ import {
   effectiveWallpaperSelection,
   resolveWallpaper
 } from './lib/wallpaper'
+import {
+  syncRootWallpaperVars,
+  useWallpaperTheme,
+  wallpaperThemeStyle
+} from './lib/wallpaperTheme'
 import { useChatStore } from './stores/chatStore'
 
 const FALLBACK_CAPTION_VIEW: StickerCaptionConfigView = {
@@ -41,55 +50,147 @@ const FALLBACK_VOICE_VIEW: VoiceConfigView = {
   configured: false
 }
 
+/**
+ * 独立订阅输入框草稿状态，避免每次按键导致侧边栏、消息列表与背景整树重渲染。
+ */
+function ComposerSection({
+  conversationId,
+  conversationProfile,
+  streaming
+}: {
+  conversationId: string | undefined
+  conversationProfile: ModelProfileView | null
+  streaming: boolean
+}): JSX.Element {
+  const draft = useChatStore((state) => state.draft)
+  const draftImages = useChatStore((state) => state.draftImages)
+  const imageMode = useChatStore((state) => state.imageMode)
+  const activeImageProfile = useChatStore((state) => state.activeImageProfile)
+  const stickers = useChatStore((state) => state.stickers)
+  const imageBusy = useChatStore(
+    (state) => Object.keys(state.imageProgress).length > 0
+  )
+  const setDraft = useChatStore((state) => state.setDraft)
+  const sendMessage = useChatStore((state) => state.sendMessage)
+  const stopGenerating = useChatStore((state) => state.stopGenerating)
+  const sendSticker = useChatStore((state) => state.sendSticker)
+  const pickDraftImages = useChatStore((state) => state.pickDraftImages)
+  const removeDraftImage = useChatStore((state) => state.removeDraftImage)
+  const setImageMode = useChatStore((state) => state.setImageMode)
+  const openSettings = useChatStore((state) => state.openSettings)
+
+  const canSend =
+    imageMode === 'image'
+      ? Boolean(activeImageProfile)
+      : Boolean(conversationProfile)
+  const busy = imageMode === 'image' ? imageBusy || streaming : streaming
+
+  return (
+    <Composer
+      value={draft}
+      disabled={!canSend}
+      busy={busy}
+      streaming={streaming}
+      mode={imageMode}
+      imageProfileName={activeImageProfile?.name ?? null}
+      stickers={stickers}
+      conversationId={conversationId}
+      images={draftImages}
+      imagesEnabled={Boolean(conversationProfile?.vision)}
+      onChange={setDraft}
+      onSend={() => void sendMessage(draft)}
+      onStop={() => void stopGenerating()}
+      onSendSticker={(sticker) => void sendSticker(sticker)}
+      onPickImages={() => void pickDraftImages()}
+      onRemoveImage={removeDraftImage}
+      onModeChange={setImageMode}
+      onOpenSettings={openSettings}
+    />
+  )
+}
+
 export default function App(): JSX.Element {
-  const store = useChatStore()
+  const init = useChatStore((state) => state.init)
+  const current = useChatStore((state) => state.current)
+  const config = useChatStore((state) => state.config)
+  const activeProfile = useChatStore((state) => state.activeProfile)
+  const activeImageProfile = useChatStore((state) => state.activeImageProfile)
+  const builtinPersonas = useChatStore((state) => state.builtinPersonas)
+  const stickers = useChatStore((state) => state.stickers)
+  const captionProgress = useChatStore((state) => state.captionProgress)
+  const conversations = useChatStore((state) => state.conversations)
+  const sidebarCollapsed = useChatStore((state) => state.sidebarCollapsed)
+  const settingsOpen = useChatStore((state) => state.settingsOpen)
+  const settingsTab = useChatStore((state) => state.settingsTab)
+  const memory = useChatStore((state) => state.memory)
+  const memoryOpen = useChatStore((state) => state.memoryOpen)
+  const memoryError = useChatStore((state) => state.memoryError)
+  const diaryOpen = useChatStore((state) => state.diaryOpen)
+  const diaryPersonaId = useChatStore((state) => state.diaryPersonaId)
+  const diaries = useChatStore((state) => state.diaries)
+  const diaryLoading = useChatStore((state) => state.diaryLoading)
+  const diaryError = useChatStore((state) => state.diaryError)
+  const graphOpen = useChatStore((state) => state.graphOpen)
+  const wallpaperUsage = useChatStore((state) => state.wallpaperUsage)
+  const qqStatus = useChatStore((state) => state.qqStatus)
+
+  const streamingMessageId = useChatStore((state) =>
+    state.current ? state.streams[state.current.id]?.messageId ?? null : null
+  )
+  const currentImageGenerating = useChatStore((state) =>
+    Boolean(state.current && state.imageProgress[state.current.id])
+  )
 
   useEffect(() => {
     if (!window.api) return
-    void store.init()
-  }, [store.init])
+    void init()
+  }, [init])
 
-  const current = store.current
-  const profiles = store.config?.profiles ?? []
+  const profiles = config?.profiles ?? []
   const wallpaperSettings =
-    store.config?.wallpaper.settings ?? DEFAULT_WALLPAPER_SETTINGS
-  const wallpaperSelection = effectiveWallpaperSelection(current, store.config)
-  const wallpaper = resolveWallpaper(
-    wallpaperSelection,
-    store.config?.wallpaper.assets ?? []
+    config?.wallpaper.settings ?? DEFAULT_WALLPAPER_SETTINGS
+  const wallpaperSelection = effectiveWallpaperSelection(current, config)
+  const wallpaperAssets = config?.wallpaper.assets ?? []
+  const wallpaper = resolveWallpaper(wallpaperSelection, wallpaperAssets)
+  const wallpaperPalette = useWallpaperTheme(wallpaperSelection, wallpaperAssets)
+  const themeVars = useMemo(
+    () => wallpaperThemeStyle(Boolean(wallpaper), wallpaperPalette),
+    [wallpaper, wallpaperPalette]
   )
   const wallpaperKey = wallpaperSelection
     ? `${wallpaperSelection.source}:${wallpaperSelection.ref}`
     : ''
 
   useEffect(() => {
+    syncRootWallpaperVars(themeVars)
+    return () => syncRootWallpaperVars({})
+  }, [themeVars])
+
+  useEffect(() => {
     void window.api?.tintTitleBar(wallpaperSelection)
   }, [wallpaperKey, wallpaperSettings.scrim])
+
   const memoryButtonRef = useRef<HTMLButtonElement | null>(null)
-  const personas = [...store.builtinPersonas, ...(store.config?.personas ?? [])]
+  const personas = useMemo(
+    () => [...builtinPersonas, ...(config?.personas ?? [])],
+    [builtinPersonas, config?.personas]
+  )
   const memoryPersonaName =
     personas.find((persona) => persona.id === current?.personaId)?.name ?? null
 
-  const busy =
-    Object.keys(store.streams).length > 0 ||
-    Object.keys(store.imageProgress).length > 0
-  const streaming = Boolean(
-    current && (store.streams[current.id] || store.imageProgress[current.id])
-  )
-  const canSend =
-    store.imageMode === 'image'
-      ? Boolean(store.activeImageProfile)
-      : Boolean(store.activeProfile)
-  // 对话可能单独指定模型，图片开关以当前对话实际使用的配置为准
+  const streaming = Boolean(streamingMessageId || currentImageGenerating)
+  // 对话可能单独指定模型，图片开关与发送能力以当前对话实际使用的有效配置为准
   const conversationProfile =
     (current
       ? profiles.find((profile) => profile.id === current.profileId)
-      : null) ?? store.activeProfile
+      : null) ?? activeProfile
+
+  const actions = useChatStore.getState()
 
   if (!window.api) {
     return (
       <div className="flex h-screen items-center justify-center p-8 text-center text-sm text-ink-secondary">
-        当前页面没有连接到桌面进程，无法读写配置。请通过 npm run dev 或安装后的 AI Chat
+        当前页面没有连接到桌面进程，无法读写配置。请通过 npm run dev 或安装后的 栖语
         桌面应用打开，而不要用浏览器直接访问页面。
       </div>
     )
@@ -97,67 +198,74 @@ export default function App(): JSX.Element {
 
   return (
     <div
-      className="relative flex h-screen flex-col overflow-hidden text-ink"
-      style={{ ['--panel-alpha' as string]: wallpaper ? '0.92' : '1' }}
+      data-wallpaper={wallpaper ? 'active' : undefined}
+      className="relative flex h-screen flex-col overflow-hidden text-ink transition-colors duration-300"
+      style={themeVars as React.CSSProperties}
     >
       <AmbientBackground wallpaper={wallpaper} settings={wallpaperSettings} />
       <TitleBar />
-      <div className="relative z-10 flex min-h-0 flex-1 gap-2.5 p-2.5 pt-1">
+      <div className="relative z-10 flex min-h-0 flex-1 gap-3 p-3 pt-1">
         <Sidebar
-          collapsed={store.sidebarCollapsed}
-          conversations={store.conversations}
+          collapsed={sidebarCollapsed}
+          conversations={conversations}
           currentId={current?.id ?? null}
-          onCreate={() => void store.createConversation()}
-          onSelect={(id) => void store.selectConversation(id)}
-          onRename={(id, value) => void store.renameConversation(id, value)}
-          onDelete={(id) => void store.deleteConversation(id)}
-          diaryOpen={store.diaryOpen}
-          onOpenDiary={store.openDiary}
-          graphOpen={store.graphOpen}
-          onOpenGraph={store.openGraph}
-          onOpenSettings={store.openSettings}
+          onCreate={() => void actions.createConversation()}
+          onSelect={(id) => void actions.selectConversation(id)}
+          onRename={(id, value) => void actions.renameConversation(id, value)}
+          onDelete={(id) => void actions.deleteConversation(id)}
+          diaryOpen={diaryOpen}
+          onOpenDiary={actions.openDiary}
+          graphOpen={graphOpen}
+          onOpenGraph={actions.openGraph}
+          onOpenSettings={actions.openSettings}
         />
 
-        <div className="glass glass-veil glass-sheen relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[30px]">
-          {store.graphOpen ? (
-            <MemoryGraphView onClose={store.closeGraph} />
-          ) : store.diaryOpen ? (
+        <div
+          className={`relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] transition-colors duration-300 ${
+            wallpaper && !graphOpen
+              ? 'stage-ClearWallpaper'
+              : 'glass glass-veil glass-sheen'
+          }`}
+        >
+          {graphOpen ? (
+            <MemoryGraphView onClose={actions.closeGraph} />
+          ) : diaryOpen ? (
             <DiaryView
               personas={personas}
-              personaId={store.diaryPersonaId}
-              entries={store.diaries}
-              loading={store.diaryLoading}
-              error={store.diaryError}
-              onClose={store.closeDiary}
-              onChangePersona={(id) => void store.setDiaryPersona(id)}
-              onGenerate={store.generateDiary}
-              onSave={store.updateDiary}
-              onDelete={store.deleteDiary}
+              personaId={diaryPersonaId}
+              entries={diaries}
+              loading={diaryLoading}
+              error={diaryError}
+              onClose={actions.closeDiary}
+              onChangePersona={(id) => void actions.setDiaryPersona(id)}
+              onGenerate={actions.generateDiary}
+              onSave={actions.updateDiary}
+              onDelete={actions.deleteDiary}
             />
           ) : (
             <>
               <ChatHeader
-                collapsed={store.sidebarCollapsed}
+                collapsed={sidebarCollapsed}
                 title={current?.title ?? '新对话'}
                 profiles={profiles}
-                activeProfileId={current?.profileId ?? store.activeProfile?.id ?? null}
+                activeProfileId={conversationProfile?.id ?? null}
                 personas={personas}
                 currentPersonaId={current?.personaId ?? null}
-                onToggleSidebar={() => void store.toggleSidebar()}
-                onChangeProfile={(id) => void store.setProfile(id)}
-                onChangePersona={(id) => void store.setPersona(id)}
-                onOpenSettings={store.openSettings}
-                onOpenAppearance={store.openAppearanceSettings}
-                wallpapers={store.config?.wallpaper.assets ?? []}
+                onToggleSidebar={() => void actions.toggleSidebar()}
+                onChangeProfile={(id) => void actions.setProfile(id)}
+                onChangePersona={(id) => void actions.setPersona(id)}
+                onOpenSettings={actions.openSettings}
+                onOpenAppearance={actions.openAppearanceSettings}
+                wallpapers={config?.wallpaper.assets ?? []}
                 wallpaperSelection={wallpaperSelection}
                 hasConversation={Boolean(current)}
                 onApplyWallpaper={async (selection) => {
-                  if (current) await store.applyConversationWallpaper(selection)
-                  else await store.setDefaultWallpaper(selection)
+                  if (current) await actions.applyConversationWallpaper(selection)
+                  else await actions.setDefaultWallpaper(selection)
                 }}
-                memoryCount={store.memory?.items.length ?? 0}
+                memoryCount={memory?.items.length ?? 0}
                 memoryDisabled={!current}
-                onOpenMemory={store.openMemory}
+                onOpenMemory={actions.openMemory}
                 memoryButtonRef={memoryButtonRef}
               />
 
@@ -165,39 +273,24 @@ export default function App(): JSX.Element {
                 {current && current.messages.length > 0 ? (
                   <MessageList
                     messages={current.messages}
-                    streamingMessageId={store.streams[current.id]?.messageId ?? null}
-                    onRegenerate={store.regenerate}
-                    onEditAndResend={store.editAndResend}
-                    onSaveMemory={store.saveMemoryFromMessage}
+                    streamingMessageId={streamingMessageId}
+                    onRegenerate={actions.regenerate}
+                    onEditAndResend={actions.editAndResend}
+                    onSaveMemory={actions.saveMemoryFromMessage}
                   />
                 ) : (
                   <EmptyState
-                    hasProfile={Boolean(store.activeProfile)}
-                    onPick={store.setDraft}
-                    onOpenSettings={store.openSettings}
+                    hasProfile={Boolean(conversationProfile)}
+                    onPick={actions.setDraft}
+                    onOpenSettings={actions.openSettings}
                   />
                 )}
               </main>
 
-              <Composer
-                value={store.draft}
-                disabled={!canSend}
-                busy={busy}
+              <ComposerSection
+                conversationId={current?.id}
+                conversationProfile={conversationProfile}
                 streaming={streaming}
-                mode={store.imageMode}
-                imageProfileName={store.activeImageProfile?.name ?? null}
-                stickers={store.stickers}
-                conversationId={store.current?.id}
-                images={store.draftImages}
-                imagesEnabled={Boolean(conversationProfile?.vision)}
-                onChange={store.setDraft}
-                onSend={() => void store.sendMessage(store.draft)}
-                onStop={() => void store.stopGenerating()}
-                onSendSticker={(sticker) => void store.sendSticker(sticker)}
-                onPickImages={() => void store.pickDraftImages()}
-                onRemoveImage={store.removeDraftImage}
-                onModeChange={store.setImageMode}
-                onOpenSettings={store.openSettings}
               />
             </>
           )}
@@ -205,76 +298,76 @@ export default function App(): JSX.Element {
       </div>
 
       <MemoryDrawer
-        open={store.memoryOpen}
+        open={memoryOpen}
         personaName={memoryPersonaName}
-        memory={store.memory}
-        error={store.memoryError}
+        memory={memory}
+        error={memoryError}
         onClose={() => {
-          store.closeMemory()
+          actions.closeMemory()
           memoryButtonRef.current?.focus()
         }}
-        onAdd={store.addMemory}
-        onUpdate={store.updateMemory}
-        onDelete={store.deleteMemory}
-        onClear={store.clearMemory}
-        onExport={store.exportArchive}
-        onRebuild={store.rebuildIndex}
+        onAdd={actions.addMemory}
+        onUpdate={actions.updateMemory}
+        onDelete={actions.deleteMemory}
+        onClear={actions.clearMemory}
+        onExport={actions.exportArchive}
+        onRebuild={actions.rebuildIndex}
       />
 
-      {store.settingsOpen && (
+      {settingsOpen && (
         <SettingsDialog
           profiles={profiles}
-          activeProfileId={store.activeProfile?.id ?? null}
-          onSave={store.saveProfile}
-          onDelete={store.deleteProfile}
-          onSetDefault={store.setDefaultProfile}
-          onTestConnection={store.testConnection}
-          imageProfiles={store.config?.imageProfiles ?? []}
-          activeImageProfileId={store.activeImageProfile?.id ?? null}
-          onSaveImageProfile={store.saveImageProfile}
-          onDeleteImageProfile={store.deleteImageProfile}
-          onSetDefaultImageProfile={store.setActiveImageProfile}
-          onTestImageConnection={store.testImageConnection}
-          onListComfyCheckpoints={store.listComfyCheckpoints}
+          activeProfileId={activeProfile?.id ?? null}
+          onSave={actions.saveProfile}
+          onDelete={actions.deleteProfile}
+          onSetDefault={actions.setDefaultProfile}
+          onTestConnection={actions.testConnection}
+          imageProfiles={config?.imageProfiles ?? []}
+          activeImageProfileId={activeImageProfile?.id ?? null}
+          onSaveImageProfile={actions.saveImageProfile}
+          onDeleteImageProfile={actions.deleteImageProfile}
+          onSetDefaultImageProfile={actions.setActiveImageProfile}
+          onTestImageConnection={actions.testImageConnection}
+          onListComfyCheckpoints={actions.listComfyCheckpoints}
           personas={personas}
-          onSavePersona={store.savePersona}
-          onDeletePersona={store.deletePersona}
-          onDuplicatePersona={store.duplicatePersona}
-          onSavePersonaVoice={store.savePersonaVoice}
-          voiceConfig={store.config?.voice ?? FALLBACK_VOICE_VIEW}
-          onSaveVoiceConfig={store.saveVoiceConfig}
-          onTestVoice={store.testVoice}
-          onPreviewVoice={store.previewVoice}
-          stickers={store.stickers}
-          stickerCaption={store.config?.stickerCaption ?? FALLBACK_CAPTION_VIEW}
-          stickerCaptionProgress={store.captionProgress}
-          onImportStickers={store.importStickers}
-          onImportStickersFolder={store.importStickerFolder}
-          onRenameSticker={store.renameSticker}
-          onDeleteSticker={store.deleteSticker}
-          onCaptionSticker={store.captionSticker}
-          onCaptionAllStickers={store.captionAllStickers}
-          onUpdateStickerCaption={store.updateStickerCaption}
-          onSaveStickerCaptionConfig={store.saveStickerCaptionConfig}
-          onTestStickerCaption={store.testStickerCaptionConnection}
-          wallpaperAssets={store.config?.wallpaper.assets ?? []}
+          onSavePersona={actions.savePersona}
+          onDeletePersona={actions.deletePersona}
+          onDuplicatePersona={actions.duplicatePersona}
+          onSavePersonaVoice={actions.savePersonaVoice}
+          voiceConfig={config?.voice ?? FALLBACK_VOICE_VIEW}
+          onSaveVoiceConfig={actions.saveVoiceConfig}
+          onTestVoice={actions.testVoice}
+          onPreviewVoice={actions.previewVoice}
+          stickers={stickers}
+          stickerCaption={config?.stickerCaption ?? FALLBACK_CAPTION_VIEW}
+          stickerCaptionProgress={captionProgress}
+          onImportStickers={actions.importStickers}
+          onImportStickersFolder={actions.importStickerFolder}
+          onRenameSticker={actions.renameSticker}
+          onDeleteSticker={actions.deleteSticker}
+          onCaptionSticker={actions.captionSticker}
+          onCaptionAllStickers={actions.captionAllStickers}
+          onUpdateStickerCaption={actions.updateStickerCaption}
+          onSaveStickerCaptionConfig={actions.saveStickerCaptionConfig}
+          onTestStickerCaption={actions.testStickerCaptionConnection}
+          wallpaperAssets={config?.wallpaper.assets ?? []}
           wallpaperSettings={wallpaperSettings}
-          wallpaperDefault={store.config?.wallpaper.defaultSelection ?? null}
+          wallpaperDefault={config?.wallpaper.defaultSelection ?? null}
           wallpaperConversation={current?.wallpaper ?? null}
-          wallpaperUsage={store.wallpaperUsage}
+          wallpaperUsage={wallpaperUsage}
           hasConversation={Boolean(current)}
-          onImportWallpapers={store.importWallpapers}
-          onRenameWallpaper={store.renameWallpaper}
-          onDeleteWallpaper={store.deleteWallpaper}
-          onApplyConversationWallpaper={store.applyConversationWallpaper}
-          onSetDefaultWallpaper={store.setDefaultWallpaper}
-          onChangeWallpaperSettings={store.changeWallpaperSettings}
-          onResetWallpaperSettings={store.resetWallpaperSettings}
-          qqConfig={store.config?.qq ?? DEFAULT_QQ_CONFIG}
-          qqStatus={store.qqStatus}
-          onSaveQqConfig={store.saveQqConfig}
-          initialTab={store.settingsTab}
-          onClose={store.closeSettings}
+          onImportWallpapers={actions.importWallpapers}
+          onRenameWallpaper={actions.renameWallpaper}
+          onDeleteWallpaper={actions.deleteWallpaper}
+          onApplyConversationWallpaper={actions.applyConversationWallpaper}
+          onSetDefaultWallpaper={actions.setDefaultWallpaper}
+          onChangeWallpaperSettings={actions.changeWallpaperSettings}
+          onResetWallpaperSettings={actions.resetWallpaperSettings}
+          qqConfig={config?.qq ?? DEFAULT_QQ_CONFIG}
+          qqStatus={qqStatus}
+          onSaveQqConfig={actions.saveQqConfig}
+          initialTab={settingsTab}
+          onClose={actions.closeSettings}
         />
       )}
     </div>

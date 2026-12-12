@@ -37,6 +37,18 @@ jobs:
       - run: npm test
       - name: Build Windows installer and portable archive
         run: npm run build:win
+      - name: Upload compiled package bundle
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v4
+        with:
+          name: compiled-${{ github.sha }}
+          path: |
+            out/**
+            package.json
+            README.md
+            LICENSE
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload Windows builds
         uses: actions/upload-artifact@v4
         with:
@@ -96,6 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -104,15 +117,82 @@ jobs:
       - name: Verify checksums
         working-directory: release
         run: sha256sum --check SHA256SUMS.txt
-      - name: Create draft release and upload assets
+      - name: Publish GitHub Release and upload assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         shell: bash
         run: |
           set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          cat > release-notes.md <<EOF
+          ## 栖语 ${RELEASE_TAG}
+
+          ### 核心升级亮点
+          - **全屏透景与变色龙主题引擎**：内置 8 款多层东方意境壁纸并支持自定义高清壁纸，主对话舞台全屏透景无遮挡，自动提取壁纸亮度与主色相切换浅色素瓷/深色星夜毛玻璃与全局强调色。
+          - **无缝圆角窗口控制栏**：移除 Windows 原生纯色标题栏补丁块，升级为常态全透明、悬停微光磨砂的悬浮圆角胶囊按钮。
+          - **璀璨星海 3D 记忆图谱**：全新深空观星台主题、星冕节点光晕、悬浮星盘 HUD 与时间推演舱（支持 1000+ 节点流畅交互）。
+          - **性能与稳定性提升**：会话独立并发与内存摘要索引、孤儿图片回收、语音缓存 LRU 淘汰、流式回复 \`requestAnimationFrame\` 合帧渲染及 Shiki Web 打包瘦身。
+
+          ### 下载与使用
+          - **Windows x64 安装版**：\`Qiyu-${VERSION}-x64-setup.exe\`（支持自定义安装路径与创建桌面快捷方式）
+          - **Windows x64 免安装版**：\`Qiyu-${VERSION}-x64.zip\`（完整解压后运行 \`AI Chat.exe\`）
+          - **界面截图包**：\`Qiyu-${VERSION}-screenshots.zip\`
+          - **完整性校验**：\`SHA256SUMS.txt\`（\`blockmap\` 为安装包差分元数据）
+
+          > 安装包未配置商业 Windows 代码签名证书，首次运行若出现未知发布者提示，点击「更多信息 → 仍要运行」即可。
+          >
+          > 构建验证记录（提交 \`${COMMIT_SHA:0:7}\`）：${RUN_URL}
+          EOF
+          sed -i 's/^          //' release-notes.md
           if ! gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --verify-tag --draft --title "Qiyu $RELEASE_TAG" --generate-notes
+            gh release create "$RELEASE_TAG" release/* --verify-tag --title "栖语 $RELEASE_TAG" --notes-file release-notes.md --latest
+          else
+            gh release edit "$RELEASE_TAG" --draft=false --title "栖语 $RELEASE_TAG" --notes-file release-notes.md
+            gh release upload "$RELEASE_TAG" release/* --clobber
           fi
-          gh release upload "$RELEASE_TAG" release/* --clobber
+      - uses: actions/download-artifact@v4
+        with:
+          name: compiled-${{ github.sha }}
+          path: npm-pkg
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@kali2026-art'
+      - name: Publish package to GitHub Packages
+        working-directory: npm-pkg
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const version = process.env.RELEASE_TAG.replace(/^v/, "");
+            const out = {
+              name: "@kali2026-art/qiyu",
+              version,
+              description: pkg.description || "Qiyu — Local-first Windows AI companion desktop client",
+              license: "MIT",
+              author: "kali2026-art",
+              homepage: "https://github.com/kali2026-art/Qiyu#readme",
+              repository: {
+                type: "git",
+                url: "git+https://github.com/kali2026-art/Qiyu.git"
+              },
+              publishConfig: {
+                registry: "https://npm.pkg.github.com"
+              },
+              main: "./out/main/index.js",
+              files: ["out", "README.md", "LICENSE"],
+              dependencies: pkg.dependencies || {}
+            };
+            fs.writeFileSync("package.json", JSON.stringify(out, null, 2) + "\n");
+          '
+          npm publish --ignore-scripts || echo "Package version already published, skipping."

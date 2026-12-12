@@ -13,11 +13,14 @@ GitHub Actions 配置位于 `.github/workflows/build.yml`。推送到 main/maste
 
 构建完成就上传 Windows 产物；之后即使 E2E 失败仍可下载排查。E2E 失败时也会尝试上传已有截图与报告。测试启动前清除仓库中的历史 PNG，避免将旧截图当成本次结果。`.screenshots` 的上传显式开启隐藏文件支持，并且只匹配该目录下的 PNG。
 
-## 版本发布
+## 版本发布与 GitHub Packages
 
-先更新并提交 `package.json` 和 `package-lock.json` 的版本，再推送对应标签，例如版本 0.1.0 对应 `v0.1.0`。工作流检查标签与版本一致，通过类型检查、单元测试和 E2E 后，在 GitHub Release 中创建草稿并附上发布文件。检查草稿后手动发布。重跑时会覆盖同名附件；已存在的 Release 保持原有发布状态。
+先更新并提交 `package.json` 和 `package-lock.json` 的版本，再推送对应标签，例如版本 `0.2.0` 对应 `v0.2.0`。工作流校验标签与 `package.json` 版本一致，通过类型检查、单元测试与 Electron E2E 后自动执行：
 
-普通构建只有仓库读取权限；只有标签发布任务获得写入 Release 所需权限。PR 不执行发布任务。不需要另外配置 GitHub Token。当前构建没有配置 Windows 代码签名证书。
+1. **GitHub Releases**：创建并发布 `栖语 v<version>` 正式版，上传 `Qiyu-<version>-x64-setup.exe`、`.blockmap`、`Qiyu-<version>-x64.zip`、`Qiyu-<version>-screenshots.zip` 与 `SHA256SUMS.txt`；重跑时会覆盖同名附件。
+2. **GitHub Packages**：将编译产物打包发布至 `https://npm.pkg.github.com`（包名 `@kali2026-art/qiyu`），自动关联在仓库右侧 **Packages** 面板。
+
+普通构建只有仓库读取权限；仅标签发布任务获得 `contents: write` 与 `packages: write` 权限。PR 不执行发布任务。不需要额外配置个人 Token，全程使用内置 `GITHUB_TOKEN`。当前构建没有配置商业 Windows 代码签名证书。
 
 ## 本地准备
 

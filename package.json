@@ -1,9 +1,15 @@
 {
   "name": "ai-chat",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Local Windows AI chat client",
-  "author": "AI Chat Team",
+  "description": "Qiyu - Local-first Windows AI companion desktop client",
+  "license": "MIT",
+  "homepage": "https://github.com/kali2026-art/Qiyu#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kali2026-art/Qiyu.git"
+  },
+  "author": "kali2026-art",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",

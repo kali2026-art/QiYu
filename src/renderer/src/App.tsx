@@ -11,6 +11,7 @@ import type {
   VoiceConfigView
 } from '@shared/types'
 import AmbientBackground from './components/AmbientBackground'
+import AuthView from './components/AuthView'
 import ChatHeader from './components/ChatHeader'
 import Composer from './components/Composer'
 import DiaryView from './components/DiaryView'
@@ -110,7 +111,11 @@ function ComposerSection({
 }
 
 export default function App(): JSX.Element {
-  const init = useChatStore((state) => state.init)
+  const authInitialized = useChatStore((state) => state.authInitialized)
+  const auth = useChatStore((state) => state.auth)
+  const authUser = useChatStore((state) => state.authUser)
+  const authBusy = useChatStore((state) => state.authBusy)
+  const bootstrapAuth = useChatStore((state) => state.bootstrapAuth)
   const current = useChatStore((state) => state.current)
   const config = useChatStore((state) => state.config)
   const activeProfile = useChatStore((state) => state.activeProfile)
@@ -143,8 +148,8 @@ export default function App(): JSX.Element {
 
   useEffect(() => {
     if (!window.api) return
-    void init()
-  }, [init])
+    void bootstrapAuth()
+  }, [bootstrapAuth])
 
   const profiles = config?.profiles ?? []
   const wallpaperSettings =
@@ -196,6 +201,33 @@ export default function App(): JSX.Element {
     )
   }
 
+  if (!authInitialized) {
+    return (
+      <div className="relative flex h-screen flex-col overflow-hidden text-ink">
+        <AmbientBackground wallpaper={null} settings={DEFAULT_WALLPAPER_SETTINGS} />
+        <TitleBar />
+        <div className="relative z-10 flex flex-1 items-center justify-center text-xs text-ink-tertiary">
+          正在唤醒栖语…
+        </div>
+      </div>
+    )
+  }
+
+  if (!authUser && auth) {
+    return (
+      <div className="relative flex h-screen flex-col overflow-hidden text-ink">
+        <AmbientBackground wallpaper={null} settings={DEFAULT_WALLPAPER_SETTINGS} />
+        <TitleBar />
+        <AuthView
+          auth={auth}
+          busy={authBusy}
+          onLogin={actions.loginAccount}
+          onRegister={actions.registerAccount}
+        />
+      </div>
+    )
+  }
+
   return (
     <div
       data-wallpaper={wallpaper ? 'active' : undefined}
@@ -207,6 +239,7 @@ export default function App(): JSX.Element {
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 p-3 pt-1">
         <Sidebar
           collapsed={sidebarCollapsed}
+          username={authUser?.username ?? null}
           conversations={conversations}
           currentId={current?.id ?? null}
           onCreate={() => void actions.createConversation()}
@@ -218,17 +251,26 @@ export default function App(): JSX.Element {
           graphOpen={graphOpen}
           onOpenGraph={actions.openGraph}
           onOpenSettings={actions.openSettings}
+          onSwitchAccount={() => void actions.logoutAccount()}
         />
 
         <div
           className={`relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] transition-colors duration-300 ${
-            wallpaper && !graphOpen
+            wallpaper
               ? 'stage-ClearWallpaper'
-              : 'glass glass-veil glass-sheen'
+              : graphOpen
+                ? 'stage-PorcelainGraph'
+                : 'glass glass-veil glass-sheen'
           }`}
         >
           {graphOpen ? (
-            <MemoryGraphView onClose={actions.closeGraph} />
+            <MemoryGraphView
+              onClose={actions.closeGraph}
+              onOpenConversation={(id) => {
+                actions.closeGraph()
+                void actions.selectConversation(id)
+              }}
+            />
           ) : diaryOpen ? (
             <DiaryView
               personas={personas}
@@ -366,6 +408,11 @@ export default function App(): JSX.Element {
           qqConfig={config?.qq ?? DEFAULT_QQ_CONFIG}
           qqStatus={qqStatus}
           onSaveQqConfig={actions.saveQqConfig}
+          authUser={authUser}
+          authState={auth}
+          onChangePassword={actions.changePassword}
+          onLogout={actions.logoutAccount}
+          onDeleteAccount={actions.deleteAccount}
           initialTab={settingsTab}
           onClose={actions.closeSettings}
         />

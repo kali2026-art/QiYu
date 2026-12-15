@@ -1,5 +1,12 @@
 import type { MemoryDomainId, MemorySubcategoryId } from './memory-taxonomy'
 import type { MemoryGraphDataset } from './memory-graph'
+import type {
+  AuthBootstrapState,
+  AuthChangePasswordInput,
+  AuthLoginInput,
+  AuthRegisterInput,
+  AuthSessionResult
+} from './auth'
 
 export type Role = 'user' | 'assistant'
 export type MessageStatus = 'done' | 'streaming' | 'aborted' | 'error'
@@ -736,6 +743,12 @@ export function isLocalBaseUrl(baseUrl: string): boolean {
 }
 
 export interface AppApi {
+  getAuthState(): Promise<AuthBootstrapState>
+  registerAccount(input: AuthRegisterInput): Promise<AuthSessionResult>
+  loginAccount(input: AuthLoginInput): Promise<AuthSessionResult>
+  logoutAccount(): Promise<{ ok: true }>
+  changePassword(input: AuthChangePasswordInput): Promise<{ ok: true }>
+  deleteAccount(password: string): Promise<{ ok: true }>
   getConfig(): Promise<{
     config: AppConfigView
     activeProfile: ModelProfileView | null

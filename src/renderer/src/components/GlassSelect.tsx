@@ -201,7 +201,11 @@ export default function GlassSelect({
         createPortal(
           <div
             ref={menuRef}
-            className="glass-strong animate-pop-in fixed z-[60] overflow-y-auto rounded-[16px] p-1 text-xs"
+            className={`glass-strong animate-pop-in fixed z-[60] overflow-y-auto rounded-[16px] p-1 text-xs ${
+              triggerRef.current?.closest('.graph-theme-starsea')
+                ? 'graph-theme-starsea'
+                : ''
+            }`}
             style={{ top: rect.top, left: rect.left, width: rect.width, maxHeight: 292 }}
           >
             <ul role="listbox" id={listId} aria-label={ariaLabel}>

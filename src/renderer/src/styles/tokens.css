@@ -346,6 +346,16 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
+/* 无壁纸时的透景图谱舞台：高透柔润磨砂琉璃，让底层流动暖霞光斑自然透入画卷，告别死板米白底板 */
+.stage-PorcelainGraph {
+  position: relative;
+  background: rgba(253, 251, 247, 0.56);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(24px) saturate(145%);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  box-shadow: var(--nm-out);
+}
+
 /* ---------- 环境背景 ---------- */
 
 .ambient {
@@ -929,111 +939,119 @@ body {
   text-decoration: underline;
 }
 
-/* ---------- 记忆图谱 · 深空鎏金星海作用域 ---------- */
+/* ---------- 记忆图谱 · 深空星海 × 透景琉璃 高定天文星盘 HUD ---------- */
 
-.star-sea {
-  color-scheme: dark;
+.graph-stage {
   position: relative;
-  --surface: rgba(16, 23, 42, 0.76);
-  --surface-raised: rgba(24, 34, 60, 0.92);
-  --surface-deep: rgba(9, 14, 28, 0.82);
-  --border: rgba(186, 208, 245, 0.14);
-  --border-strong: rgba(210, 226, 255, 0.28);
-  --text: #f1f5fb;
-  --text-secondary: #b6c4dc;
-  --text-tertiary: #7e8fa8;
-  --accent: #f6b36b;
-  --accent-deep: #ffd49e;
-  --accent-soft: rgba(246, 179, 107, 0.16);
+  color: var(--text);
+  transition:
+    background-color 0.3s var(--ease-soft),
+    color 0.22s var(--ease-soft);
+}
+
+/* 深空星海主题作用域：天鹅绒夜空与香槟暖金/星云冷辉，不影响左侧栏与全局其余区域 */
+.graph-theme-starsea {
+  color-scheme: dark;
+  --surface: rgba(11, 17, 34, 0.72);
+  --surface-raised: rgba(13, 20, 39, 0.76);
+  --surface-card: rgba(12, 19, 37, 0.80);
+  --surface-deep: rgba(6, 10, 22, 0.76);
+  --border: rgba(188, 212, 250, 0.12);
+  --border-strong: rgba(218, 232, 255, 0.20);
+  --text: #f3f6fc;
+  --text-secondary: #bccbe2;
+  --text-tertiary: #7d8fa9;
+  --accent: #eec07b;
+  --accent-deep: #fae2ba;
+  --accent-soft: rgba(238, 192, 123, 0.16);
+  --accent-grad-from: #e5b36d;
+  --accent-grad-to: #bf803d;
+  --accent-shadow: rgba(229, 179, 109, 0.36);
   --danger: #ff7b72;
-  --nm-out-xs: 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --nm-in: inset 0 1px 3px rgba(0, 0, 0, 0.45);
-  background:
-    radial-gradient(ellipse at 32% 0%, rgba(235, 142, 78, 0.12), transparent 58%),
-    radial-gradient(ellipse at 78% 12%, rgba(62, 178, 212, 0.12), transparent 56%),
-    linear-gradient(155deg, #060913 0%, #0b1224 52%, #10182f 100%);
+  --nm-out-xs: 0 4px 14px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --nm-in: inset 0 1px 3px rgba(0, 0, 0, 0.52);
   color: var(--text);
 }
 
-.star-sea ::selection {
-  background: rgba(246, 179, 107, 0.28);
+.graph-stage.graph-theme-starsea {
+  background: #040710;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 0 0 1px rgba(186, 210, 255, 0.07);
 }
 
-.star-sea ::-webkit-scrollbar-thumb {
-  background-color: rgba(164, 186, 224, 0.22);
+.graph-editorial-head {
+  text-shadow: 0 2px 14px rgba(4, 7, 16, 0.28);
 }
 
-.star-sea ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(164, 186, 224, 0.4);
+.graph-stage:not(.graph-theme-starsea) .graph-editorial-head {
+  text-shadow: 0 1px 10px rgba(255, 252, 246, 0.75);
 }
 
-.star-sea .glass-field {
-  background: rgba(20, 29, 52, 0.78);
-  border: 1px solid rgba(186, 208, 245, 0.15);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+.graph-hud-capsule {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(26px) saturate(155%);
+  -webkit-backdrop-filter: blur(26px) saturate(155%);
+  box-shadow:
+    0 16px 38px -12px rgba(6, 10, 20, 0.28),
+    0 2px 8px -2px rgba(6, 10, 20, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
-.star-sea .glass-field:hover {
-  background: rgba(28, 40, 70, 0.92);
-  border-color: rgba(246, 179, 107, 0.38);
+.graph-stage:not(.graph-theme-starsea) .graph-hud-capsule {
+  box-shadow:
+    0 14px 34px -12px rgba(24, 18, 12, 0.15),
+    0 2px 6px -1px rgba(24, 18, 12, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 
-.star-sea .glass-field:focus-within,
-.star-sea .glass-field:focus {
-  background: rgba(26, 37, 65, 0.95);
-  border-color: rgba(246, 179, 107, 0.5);
-  box-shadow: 0 0 0 3px rgba(246, 179, 107, 0.16);
+.graph-eyebrow {
+  font: 600 9.5px/1.1 var(--font-sans);
+  letter-spacing: 0.2em;
+  color: var(--accent);
+  opacity: 0.92;
 }
 
-.star-sea .glass-sunken {
-  background: rgba(8, 13, 26, 0.72);
-  border: 1px solid rgba(186, 208, 245, 0.12);
+.graph-legend summary {
+  list-style: none;
+}
+
+.graph-legend summary::-webkit-details-marker {
+  display: none;
+}
+
+.graph-legend summary::before {
+  content: '✦';
+  display: inline-block;
+  margin-right: 4px;
+  font-size: 10px;
+  color: var(--accent);
+}
+
+.graph-map-stats strong {
   color: var(--text);
+  font-weight: 600;
 }
 
-.star-sea .glass-sunken:focus-within,
-.star-sea .glass-sunken:focus {
-  background: rgba(12, 19, 36, 0.9);
-  border-color: rgba(246, 179, 107, 0.45);
-  box-shadow: 0 0 0 3px rgba(246, 179, 107, 0.15);
+.graph-details-panel {
+  animation: graph-panel-in 240ms var(--ease-out);
 }
 
-.star-sea .glass-soft {
-  background: rgba(15, 22, 41, 0.78);
-  border: 1px solid rgba(186, 208, 245, 0.14);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
-.star-sea .glass-strong {
-  background: rgba(14, 21, 39, 0.95);
-  border: 1px solid rgba(186, 208, 245, 0.22);
-  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-}
-
-.star-sea-panel {
-  background: rgba(12, 18, 34, 0.88);
-  backdrop-filter: blur(22px) saturate(135%);
-  -webkit-backdrop-filter: blur(22px) saturate(135%);
-  box-shadow: -16px 0 42px -18px rgba(0, 0, 0, 0.65);
-}
-
-@media (max-width: 900px) {
-  .graph-details-panel {
-    position: absolute;
-    z-index: 20;
-    top: 12px;
-    right: 12px;
-    bottom: 12px;
-    width: min(340px, calc(100% - 24px));
-    max-height: calc(100% - 24px);
-    border: 1px solid var(--border);
-    border-radius: 18px;
+@keyframes graph-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
   }
 }
 
-@media (max-width: 560px) {
-  .graph-map-stats {
-    top: 132px;
+@media (max-width: 720px) {
+  .graph-editorial-head {
+    display: none;
   }
 }
 
@@ -1044,78 +1062,4 @@ body {
     transition: none !important;
     animation: none !important;
   }
-}
-
-/* 图谱：深空曜石琉璃顶栏、悬浮星盘 HUD 卡片与时间推演舱 */
-.star-sea .graph-header {
-  min-height: 62px;
-  background: linear-gradient(110deg, rgba(14, 21, 39, 0.88), rgba(10, 16, 31, 0.72));
-  border-color: rgba(186, 208, 245, 0.11);
-  backdrop-filter: blur(18px);
-}
-.graph-eyebrow {
-  margin-bottom: 2px;
-  font: 600 9px/1.2 var(--font-sans);
-  letter-spacing: 0.24em;
-  color: #f6b36b;
-  opacity: 0.88;
-}
-.star-sea .graph-filters {
-  background: rgba(10, 15, 29, 0.72);
-  border-color: rgba(186, 208, 245, 0.09);
-  padding-top: 9px;
-  padding-bottom: 9px;
-  backdrop-filter: blur(16px);
-}
-.star-sea .graph-header button,
-.star-sea .graph-navigation button {
-  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
-}
-.star-sea .graph-header button:hover:not(:disabled),
-.star-sea .graph-navigation button:hover:not(:disabled) {
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38), 0 0 12px rgba(246, 179, 107, 0.14);
-  transform: translateY(-1px);
-}
-.star-sea .graph-header button:active:not(:disabled),
-.star-sea .graph-navigation button:active:not(:disabled) {
-  transform: translateY(0) scale(0.96);
-}
-.star-sea .graph-legend,
-.star-sea .graph-map-stats,
-.star-sea .graph-time {
-  background: rgba(12, 18, 34, 0.76);
-  border: 1px solid rgba(196, 216, 250, 0.15);
-  backdrop-filter: blur(20px) saturate(135%);
-  -webkit-backdrop-filter: blur(20px) saturate(135%);
-  box-shadow:
-    0 14px 36px -10px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.10);
-}
-.star-sea .graph-legend summary { list-style: none; }
-.star-sea .graph-legend summary::before {
-  content: '✦';
-  display: inline-block;
-  margin-right: 8px;
-  color: #f6b36b;
-}
-.star-sea .graph-legend summary::after {
-  content: '+';
-  margin-left: 16px;
-  color: #7e8fa8;
-}
-.star-sea .graph-legend[open] summary::after { content: '−'; }
-.star-sea .graph-map-stats strong {
-  color: #fef3e2;
-  font-weight: 600;
-  text-shadow: 0 0 16px rgba(246, 179, 107, 0.28);
-}
-.star-sea .graph-details-panel { animation: graph-panel-in 220ms ease-out; }
-@keyframes graph-panel-in {
-  from { opacity: 0; transform: translateX(12px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .star-sea .graph-header button,
-  .star-sea .graph-navigation button { transition: none; }
-  .star-sea .graph-details-panel { animation: none; }
 }

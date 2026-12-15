@@ -11,6 +11,7 @@ import {
   launchApp,
   readConversations,
   readMemoryFiles,
+  resolveUserScopedDir,
   waitForConversation,
   waitForMemoryItems,
   type LaunchedApp
@@ -173,10 +174,11 @@ test('重命名与删除会话', async () => {
     )
     .toBe(false)
 
+  const userDir = await resolveUserScopedDir(dataDir)
   await expect
     .poll(
       async () =>
-        stat(join(dataDir, 'images', conversation.id)).then(
+        stat(join(userDir, 'images', conversation.id)).then(
           () => true,
           () => false
         ),
@@ -233,8 +235,9 @@ test('生图完整流程并落盘', async () => {
   const attachment = assistant?.images?.[0]
   expect(attachment).toMatchObject({ provider: 'sdwebui', width: 512, height: 512 })
   expect(attachment?.file).toBeTruthy()
+  const userDir = await resolveUserScopedDir(dataDir)
   expect(
-    (await stat(join(dataDir, 'images', conversation.id, attachment!.file))).isFile()
+    (await stat(join(userDir, 'images', conversation.id, attachment!.file))).isFile()
   ).toBe(true)
 })
 
@@ -606,7 +609,8 @@ test('记忆抽屉导出 Markdown 档案', async () => {
   await drawer.getByRole('button', { name: '导出档案' }).click()
   await expect(drawer.getByText(/已导出 \d+ 条记忆到/)).toBeVisible()
 
-  const archive = join(dataDir, 'memory-archive')
+  const userDir = await resolveUserScopedDir(dataDir)
+  const archive = join(userDir, 'memory-archive')
   const meta = JSON.parse(
     await readFile(join(archive, '_meta.json'), 'utf8')
   ) as { itemCount: number }
@@ -637,7 +641,8 @@ test('删除会话同时删除记忆目录', async () => {
   const conversation = await waitForConversation(dataDir, (item) =>
     item.messages.some((message) => message.role === 'user' && message.content === '记忆目录测试')
   )
-  await mkdir(join(dataDir, 'memories', conversation.id), { recursive: true })
+  const userDir = await resolveUserScopedDir(dataDir)
+  await mkdir(join(userDir, 'memories', conversation.id), { recursive: true })
 
   page.on('dialog', (dialog) => void dialog.accept())
   await page.getByLabel('会话操作：记忆目录测试').click()
@@ -646,7 +651,7 @@ test('删除会话同时删除记忆目录', async () => {
   await expect
     .poll(
       async () =>
-        stat(join(dataDir, 'memories', conversation.id)).then(
+        stat(join(userDir, 'memories', conversation.id)).then(
           () => true,
           () => false
         ),

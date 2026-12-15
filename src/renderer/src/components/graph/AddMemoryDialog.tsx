@@ -23,6 +23,7 @@ export interface AddMemoryDialogProps {
   open: boolean
   scopes: MemoryGraphScopeMeta[]
   defaultScopeId: string | null
+  starsea?: boolean
   onClose: () => void
   onSubmit: (input: MemoryAddInput) => Promise<string | null>
 }
@@ -48,6 +49,7 @@ export default function AddMemoryDialog({
   open,
   scopes,
   defaultScopeId,
+  starsea = false,
   onClose,
   onSubmit
 }: AddMemoryDialogProps): JSX.Element | null {
@@ -131,7 +133,11 @@ export default function AddMemoryDialog({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex animate-fade-in items-center justify-center bg-[rgba(5,9,20,0.62)] backdrop-blur-[8px]"
+      className={`fixed inset-0 z-40 flex animate-fade-in items-center justify-center backdrop-blur-[7px] ${
+        starsea
+          ? 'graph-theme-starsea bg-[rgba(4,8,18,0.64)]'
+          : 'bg-[rgba(18,16,14,0.32)]'
+      }`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -247,7 +253,7 @@ export default function AddMemoryDialog({
                 type="button"
                 onClick={() => void submit()}
                 disabled={busy || Boolean(contentError)}
-                className="interactive rounded-xl bg-[linear-gradient(138deg,#f6b36b,#df8640)] px-3.5 py-1.5 text-xs font-semibold text-[#101624] shadow-[0_6px_18px_rgba(246,179,107,0.3)] hover:brightness-105 disabled:opacity-40 disabled:shadow-none"
+                className="interactive btn-accent rounded-xl px-3.5 py-1.5 text-xs font-medium disabled:opacity-40 disabled:shadow-none"
               >
                 {busy ? '保存中…' : '保存'}
               </button>

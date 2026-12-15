@@ -91,6 +91,12 @@ export class TurnService {
     this.active.get(conversationId)?.abort()
   }
 
+  abortAll(): void {
+    for (const controller of this.active.values()) {
+      controller.abort()
+    }
+  }
+
   /**
    * 校验并落库本轮消息，随后在后台开始流式生成。
    * 按会话粒度加锁，不同会话（例如桌面端与 QQ 通道）可并发运行。

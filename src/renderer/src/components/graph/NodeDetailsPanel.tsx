@@ -49,6 +49,7 @@ export interface NodeDetailsPanelProps {
     derivedFrom: string[]
   ) => Promise<string | null>
   onDelete: (node: MemoryGraphNode) => Promise<string | null>
+  onOpenConversation?: (conversationId: string) => void
 }
 
 interface NeighborEntry {
@@ -135,7 +136,8 @@ export default function NodeDetailsPanel({
   onFocus,
   onSave,
   onUpdateRelations,
-  onDelete
+  onDelete,
+  onOpenConversation
 }: NodeDetailsPanelProps): JSX.Element {
   const [editing, setEditing] = useState(false)
   const [draftKind, setDraftKind] = useState<MemoryKind>('detail')
@@ -337,9 +339,9 @@ export default function NodeDetailsPanel({
   return (
     <aside
       aria-label="节点详情"
-      className="star-sea-panel graph-details-panel flex h-full w-[340px] shrink-0 flex-col border-l border-line"
+      className="glass-strong graph-details-panel absolute bottom-3.5 right-3.5 top-16 z-20 flex w-[min(340px,calc(100%-28px))] flex-col overflow-hidden rounded-[22px]"
     >
-      <header className="flex h-12 shrink-0 items-start gap-2 border-b border-line px-3 py-2">
+      <header className="flex h-12 shrink-0 items-start gap-2 border-b border-line px-3.5 py-2.5">
         <span
           aria-hidden="true"
           className="mt-0.5 h-3 w-3 shrink-0 rounded-full"
@@ -497,42 +499,36 @@ export default function NodeDetailsPanel({
                     type="button"
                     onClick={() => void submitEdit()}
                     disabled={busy || Boolean(draftError)}
-                    className="interactive rounded-lg bg-[linear-gradient(138deg,#f6b36b,#df8640)] px-3 py-1 text-[11px] font-semibold text-[#101624] disabled:opacity-40"
+                    className="interactive btn-accent rounded-lg px-3 py-1 text-[11px] font-medium disabled:opacity-40"
                   >
                     {busy ? '保存中…' : '保存'}
                   </button>
                 </div>
               </div>
             ) : (
-              <div
-                className="rounded-2xl border border-line p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                style={{
-                  background:
-                    'linear-gradient(155deg, rgba(24,35,64,0.86) 0%, rgba(13,20,38,0.92) 100%)'
-                }}
-              >
+              <div className="glass-soft rounded-2xl p-3.5">
                 <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                  <span className="rounded-full border border-[rgba(246,179,107,0.3)] bg-accent-soft px-2 py-0.5 font-medium text-accent-deep">
+                  <span className="rounded-full border border-line-strong bg-accent-soft px-2 py-0.5 font-medium text-accent-deep">
                     {node.kind === 'core' ? '核心记忆' : '细节记忆'}
                   </span>
                   {node.dominantEmotion && (
-                    <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-ink-secondary">
+                    <span className="rounded-full border border-line bg-[var(--surface)] px-2 py-0.5 text-ink-secondary">
                       {node.dominantEmotion}
                     </span>
                   )}
                   {!node.enabled && (
-                    <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-ink-tertiary">
+                    <span className="rounded-full border border-line bg-[var(--surface)] px-2 py-0.5 text-ink-tertiary">
                       已停用
                     </span>
                   )}
                   {node.sensitivity && (
-                    <span className="rounded-full bg-[rgba(255,123,114,0.16)] px-2 py-0.5 text-danger">
+                    <span className="rounded-full bg-[rgba(214,82,68,0.12)] px-2 py-0.5 text-danger">
                       不主动提
                     </span>
                   )}
                 </div>
 
-                <p className="mt-2.5 break-words text-[14.5px] leading-6 text-ink">
+                <p className="mt-2.5 break-words text-[14px] leading-6 text-ink">
                   {node.content ?? '（无内容）'}
                 </p>
 
@@ -547,12 +543,12 @@ export default function NodeDetailsPanel({
                   {retention !== null && (
                     <span className="flex items-center gap-1.5">
                       细节还剩
-                      <span className="h-1 w-12 overflow-hidden rounded-full bg-white/15">
+                      <span className="h-1.5 w-12 overflow-hidden rounded-full bg-[var(--surface-deep)]">
                         <span
                           className="block h-full rounded-full bg-accent"
                           style={{
                             width: `${retention}%`,
-                            opacity: 0.9
+                            opacity: 0.92
                           }}
                         />
                       </span>
@@ -586,7 +582,18 @@ export default function NodeDetailsPanel({
             {node.conversationTitle && (
               <>
                 <dt className="text-ink-tertiary">所属会话</dt>
-                <dd className="truncate">{node.conversationTitle}</dd>
+                <dd className="flex items-center gap-2 min-w-0">
+                  <span className="truncate">{node.conversationTitle}</span>
+                  {!readOnly && node.conversationId && onOpenConversation && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenConversation(node.conversationId!)}
+                      className="shrink-0 rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent-deep hover:underline"
+                    >
+                      前往会话 →
+                    </button>
+                  )}
+                </dd>
               </>
             )}
             {node.personaName && (
@@ -702,7 +709,7 @@ export default function NodeDetailsPanel({
                             )}
                             {relatedRetention !== null && (
                               <>
-                                <span className="h-1 w-8 shrink-0 overflow-hidden rounded-full bg-white/15">
+                                <span className="h-1 w-8 shrink-0 overflow-hidden rounded-full bg-[var(--surface-deep)]">
                                   <span
                                     className="block h-full rounded-full bg-accent"
                                     style={{

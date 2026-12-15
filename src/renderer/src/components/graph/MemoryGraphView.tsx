@@ -25,7 +25,13 @@ import {
 } from '../../lib/memory-graph-demo'
 import GlassSelect from '../GlassSelect'
 import type { GlassSelectOption } from '../GlassSelect'
-import { CloseIcon, GraphNodesIcon, PlusIcon, RefreshIcon } from '../Icons'
+import {
+  CloseIcon,
+  GraphNodesIcon,
+  PlusIcon,
+  RefreshIcon,
+  SlidersSettingsIcon
+} from '../Icons'
 import AddMemoryDialog from './AddMemoryDialog'
 import { buildAssociation } from './association'
 import { GraphCanvas } from './GraphCanvas'
@@ -45,22 +51,23 @@ import type {
 import { personaClusterLayout, startForceLayout } from './layout'
 import type { GraphLayoutMode, GraphPositions } from './layout'
 import {
-  EDGE_COLOR,
+  EDGE_COLOR_DARK,
+  EDGE_COLOR_LIGHT,
   EDGE_LABEL,
-  NODE_COLOR,
+  NODE_COLOR_DARK,
+  NODE_COLOR_LIGHT,
   NODE_TYPE_LABEL,
   NODE_TYPE_ORDER
 } from './style'
+import type { GraphThemeMode } from './theme'
 
 export interface MemoryGraphViewProps {
   onClose: () => void
+  onOpenConversation?: (conversationId: string) => void
 }
 
 const EMPTY_SET = new Set<string>()
-
-/** 时间流速模拟：最多向未来推演的天数 */
 const SIM_MAX_DAYS = 720
-/** 播放时每秒推进的天数 */
 const SIM_DAYS_PER_SEC = 45
 
 const DOMAIN_OPTIONS: GlassSelectOption[] = [
@@ -102,11 +109,11 @@ function ToolbarButton({
       title={title}
       onClick={onClick}
       disabled={disabled}
-      className={`interactive inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 disabled:opacity-40 ${
+      className={`interactive inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors duration-150 disabled:opacity-40 ${
         accent
-          ? 'bg-[linear-gradient(138deg,#f6b36b,#df8640)] text-[#101624] shadow-[0_4px_14px_rgba(246,179,107,0.28)] hover:brightness-105'
+          ? 'btn-accent'
           : active
-            ? 'glass-field border-[rgba(246,179,107,0.45)] text-accent-deep'
+            ? 'border border-accent bg-accent-soft text-accent-deep'
             : 'glass-field text-ink-secondary hover:text-ink'
       }`}
     >
@@ -115,15 +122,29 @@ function ToolbarButton({
   )
 }
 
+const GRAPH_THEME_STORAGE_KEY = 'qiyu:graph-theme-v2'
+
+function readSavedGraphTheme(): GraphThemeMode {
+  try {
+    const saved = window.localStorage?.getItem(GRAPH_THEME_STORAGE_KEY)
+    return saved === 'glass' ? 'glass' : 'starsea'
+  } catch {
+    return 'starsea'
+  }
+}
+
 export default function MemoryGraphView({
-  onClose
+  onClose,
+  onOpenConversation
 }: MemoryGraphViewProps): JSX.Element {
+  const [themeMode, setThemeMode] = useState<GraphThemeMode>(readSavedGraphTheme)
   const [demo, setDemo] = useState(false)
   const [dataset, setDataset] = useState<MemoryGraphDataset | null>(null)
   const [pending, setPending] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [filter, setFilter] = useState<GraphFilterState>(DEFAULT_GRAPH_FILTER)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [layoutMode, setLayoutMode] = useState<GraphLayoutMode>('cluster')
   const [userPositions, setUserPositions] = useState<GraphPositions>(new Map())
   const [forceState, setForceState] = useState<{
@@ -137,7 +158,6 @@ export default function MemoryGraphView({
   const [playing, setPlaying] = useState(false)
 
   const canvasRef = useRef<GraphCanvasHandle | null>(null)
-  // rAF 循环里读最新值，避免把 simDays 塞进 effect 依赖导致每帧重建循环
   const simDaysRef = useRef(0)
   simDaysRef.current = simDays
 
@@ -196,11 +216,25 @@ export default function MemoryGraphView({
     [dataset]
   )
 
-  // 同数量的节点替换或连线修改也必须触发重新布局。
-  const topologyKey = useMemo(() => JSON.stringify([
-    dataset?.nodes.map((node) => [node.id, node.type, node.personaId, node.domain, node.subcategory]),
-    dataset?.edges.map((edge) => [edge.id, edge.source, edge.target, edge.type])
-  ]), [dataset])
+  const topologyKey = useMemo(
+    () =>
+      JSON.stringify([
+        dataset?.nodes.map((node) => [
+          node.id,
+          node.type,
+          node.personaId,
+          node.domain,
+          node.subcategory
+        ]),
+        dataset?.edges.map((edge) => [
+          edge.id,
+          edge.source,
+          edge.target,
+          edge.type
+        ])
+      ]),
+    [dataset]
+  )
   const structureKey = `${demo ? 'demo' : 'real'}:${layoutMode}:${topologyKey}`
 
   const basePositionsRef = useRef(basePositions)
@@ -246,11 +280,9 @@ export default function MemoryGraphView({
       ? forceState.positions
       : basePositions
 
-  // 力导向刚开始时节点还挤在初始位置，此时 fit 出来的缩放比会失准，结束后再适应一次
   const forceBusyRef = useRef(false)
   useEffect(() => {
     if (forceBusyRef.current && !layoutBusy) {
-      // 等最后一帧坐标提交完再适应，否则量到的还是收缩中的包围盒
       const timer = window.setTimeout(() => canvasRef.current?.fit(), 160)
       return () => window.clearTimeout(timer)
     }
@@ -267,13 +299,11 @@ export default function MemoryGraphView({
     return next
   }, [layoutPositions, userPositions])
 
-  // 重新加载或切换数据集后，旧的拖拽坐标与选中项可能已失效
   useEffect(() => {
     setUserPositions(new Map())
     setSelectedId((current) =>
       current && nodeById.has(current) ? current : null
     )
-    // 数据集换了，时间投影也回到此刻
     simDaysRef.current = 0
     setSimDays(0)
     setPlaying(false)
@@ -283,7 +313,6 @@ export default function MemoryGraphView({
     setUserPositions(new Map())
   }, [layoutMode])
 
-  // 时间流速播放：按帧把天数往后推，到上限自动停下
   useEffect(() => {
     if (!playing) return
     let raf = 0
@@ -307,7 +336,6 @@ export default function MemoryGraphView({
     return () => window.cancelAnimationFrame(raf)
   }, [playing])
 
-  // 筛选后若选中节点被隐藏，关闭详情面板，避免面板与画布状态不一致
   useEffect(() => {
     if (!selectedId) return
     if (!nodeById.has(selectedId)) {
@@ -319,7 +347,6 @@ export default function MemoryGraphView({
 
   const selectedNode = selectedId ? nodeById.get(selectedId) ?? null : null
 
-  // 联想路径只沿真实存在的连线扩散，不做任何推测
   const association = useMemo(
     () =>
       dataset
@@ -334,7 +361,6 @@ export default function MemoryGraphView({
     [dataset, selectedId, visibleNodeIds, visibleEdgeIds]
   )
 
-  // 数据集规模、布局、筛选都会改变可视节点范围，任一变化都应重新适应视图
   const filterKey = [
     filter.query.trim().toLowerCase(),
     filter.types.join(','),
@@ -350,7 +376,6 @@ export default function MemoryGraphView({
     setFilter((prev) => ({ ...prev, ...patch }))
   }, [])
 
-  // 人格选项由数据集里的 scope 去重得到，按记忆量降序，让主力人格排在前面
   const personaOptions = useMemo((): GlassSelectOption[] => {
     const totals = new Map<string, { name: string; count: number }>()
     for (const scope of dataset?.scopes ?? []) {
@@ -405,7 +430,6 @@ export default function MemoryGraphView({
       setPlaying(false)
       return
     }
-    // 已经推到上限时再按一次播放，从头开始
     if (simDaysRef.current >= SIM_MAX_DAYS) {
       simDaysRef.current = 0
       setSimDays(0)
@@ -446,7 +470,10 @@ export default function MemoryGraphView({
   }, [])
 
   const handleSaveMemory = useCallback(
-    async (node: MemoryGraphNode, patch: MemoryItemInput): Promise<string | null> => {
+    async (
+      node: MemoryGraphNode,
+      patch: MemoryItemInput
+    ): Promise<string | null> => {
       if (demoRef.current) return '演示数据不可编辑'
       const itemId = memoryItemIdOf(node)
       if (!itemId || !node.conversationId) return '无法定位这条记忆'
@@ -537,10 +564,17 @@ export default function MemoryGraphView({
   }, [])
 
   const filterActive = isGraphFilterActive(filter)
+  const advancedFilterActive = Boolean(
+    filter.persona ||
+      filter.domain ||
+      filter.subcategory ||
+      filter.range !== 'all' ||
+      filter.onlyEnabled ||
+      filter.types.length !== DEFAULT_GRAPH_FILTER.types.length
+  )
   const stats = dataset?.stats
   const hiddenCount = filtered?.hiddenNodeCount ?? 0
 
-  // 默认缩放下记忆节点只是微光点，靠这条聚合读数让「时间在走」可被直接看见
   const simReadout = useMemo(() => {
     if (!dataset || simDays <= 0) return null
     let baseSum = 0
@@ -557,37 +591,183 @@ export default function MemoryGraphView({
     return Math.round((projectedSum / baseSum) * 100)
   }, [dataset, simDays, visibleNodeIds])
 
+  const handleChangeThemeMode = useCallback((mode: GraphThemeMode) => {
+    setThemeMode(mode)
+    try {
+      window.localStorage?.setItem(GRAPH_THEME_STORAGE_KEY, mode)
+    } catch {
+      // ignore storage write failures
+    }
+  }, [])
+
+  const starsea = themeMode === 'starsea'
+  const nodeColorPalette = starsea ? NODE_COLOR_DARK : NODE_COLOR_LIGHT
+  const edgeColorPalette = starsea ? EDGE_COLOR_DARK : EDGE_COLOR_LIGHT
+
   return (
-    <div className="star-sea animate-fade-in flex h-full min-h-0 flex-col">
-      <header className="graph-header flex min-h-14 shrink-0 flex-wrap items-center gap-3 border-b border-line px-4 py-2">
-        <span
-          aria-hidden="true"
-          className="flex h-8 w-8 items-center justify-center rounded-xl border border-[rgba(246,179,107,0.32)] bg-[radial-gradient(circle_at_30%_25%,rgba(246,179,107,0.28),rgba(20,29,54,0.85))] text-accent shadow-[0_0_18px_rgba(246,179,107,0.18)]"
-        >
-          <GraphNodesIcon width={16} height={16} />
-        </span>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div>
-            <p className="graph-eyebrow">CELESTIAL MEMORY ATLAS</p>
-            <h2 className="serif truncate text-[15px] font-semibold tracking-wide text-ink">
-              记忆星海图谱
-            </h2>
-          </div>
-          {demo && (
-            <span className="rounded-full border border-[rgba(246,179,107,0.32)] bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent-deep">
-              {DEMO_GRAPH_LABEL}
-            </span>
-          )}
-          {pending && dataset && (
-            <span className="text-[11px] text-ink-tertiary">刷新中…</span>
-          )}
-          {layoutBusy && (
-            <span className="text-[11px] text-accent">布局计算中…</span>
-          )}
+    <div
+      data-graph-theme={themeMode}
+      className={`graph-stage animate-fade-in relative h-full min-h-0 w-full overflow-hidden ${
+        starsea ? 'graph-theme-starsea' : ''
+      }`}
+    >
+      {/* 100% 全画幅星盘画布 */}
+      <GraphCanvas
+        ref={canvasRef}
+        nodes={dataset?.nodes ?? []}
+        edges={dataset?.edges ?? []}
+        positions={positions}
+        visibleNodeIds={visibleNodeIds}
+        visibleEdgeIds={visibleEdgeIds}
+        matchedIds={matchedIds}
+        selectedId={selectedId}
+        pulse={association}
+        simDays={simDays}
+        layoutMode={layoutMode}
+        themeMode={themeMode}
+        dataKey={dataKey}
+        onSelect={handleSelect}
+        onNodeMove={handleNodeMove}
+        onBackgroundClick={handleBackgroundClick}
+      />
+
+      {/* 左上角无框天文星图题跋与行内观测铭牌：零边框遮挡，尽显深空呼吸感 */}
+      <div className="graph-editorial-head pointer-events-none absolute left-4 top-3.5 z-10 max-w-[240px]">
+        <div className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent)]"
+          >
+            <GraphNodesIcon width={11} height={11} />
+          </span>
+          <h2 className="serif shrink-0 text-[16px] font-semibold tracking-[0.06em] text-ink">
+            栖语 · 记忆星图
+          </h2>
         </div>
 
-        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-          <div className="glass-sunken flex items-center gap-0.5 rounded-xl p-0.5">
+        {stats && (
+          <div className="graph-map-stats mt-1 text-[10.5px] leading-[1.45] text-ink-secondary">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="graph-eyebrow">图谱概览</span>
+              {demo ? (
+                <span className="rounded-full border border-line-strong bg-accent-soft px-1.5 py-px text-[9.5px] font-medium tracking-wide text-accent-deep">
+                  {DEMO_GRAPH_LABEL}
+                </span>
+              ) : (
+                <span className="text-[9px] tracking-[0.22em] text-ink-tertiary opacity-65">
+                  CELESTIAL ATLAS
+                </span>
+              )}
+              {pending && dataset && (
+                <span className="text-[10px] text-ink-tertiary">刷新中…</span>
+              )}
+              {layoutBusy && (
+                <span className="text-[10px] font-medium text-accent">
+                  布局计算中…
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
+              <span>
+                <strong className="text-[12.5px]">{stats.nodeCount}</strong>{' '}
+                <span className="text-[10px] text-ink-tertiary">星辰</span>
+              </span>
+              <span className="text-ink-tertiary opacity-40">/</span>
+              <span>
+                <strong className="text-[12.5px]">{stats.edgeCount}</strong>{' '}
+                <span className="text-[10px] text-ink-tertiary">脉络</span>
+              </span>
+              <span className="text-ink-tertiary opacity-40">·</span>
+              <span className="text-[10px]">
+                记忆 {stats.memoryCount}
+                <span className="text-ink-tertiary">
+                  （核心 {stats.coreCount} / 细节 {stats.detailCount}）
+                </span>
+              </span>
+            </p>
+            <p className="text-[9.5px] tracking-wide text-ink-tertiary">
+              时间线 {stats.episodeCount} · 实体 {stats.entityCount} · 关系{' '}
+              {stats.tripleCount}
+              {filterActive && (
+                <span className="ml-1.5 rounded-full border border-line-strong bg-accent-soft px-1.5 py-0.5 font-medium text-accent-deep">
+                  可见 {visibleNodeIds.size} · 隐藏 {hiddenCount}
+                </span>
+              )}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* 右上角一体式悬浮琉璃指令舱 */}
+      <header className="pointer-events-none absolute right-3.5 top-3 z-20 flex max-w-[calc(100%-24px)] flex-wrap items-center justify-end gap-1">
+        <div className="graph-hud-capsule pointer-events-auto flex flex-wrap items-center gap-1 rounded-full px-1.5 py-1">
+          <input
+            type="search"
+            aria-label="搜索记忆"
+            value={filter.query}
+            onChange={(event) => updateFilter({ query: event.target.value })}
+            placeholder="检索星辰…"
+            className="glass-sunken h-7 w-24 rounded-full px-2.5 text-[11.5px] outline-none transition-all duration-200 focus:w-36"
+          />
+
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((prev) => !prev)}
+            className={`interactive inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium ${
+              filtersOpen || advancedFilterActive
+                ? 'border border-accent bg-accent-soft text-accent-deep'
+                : 'glass-field text-ink-secondary hover:text-ink'
+            }`}
+          >
+            <SlidersSettingsIcon width={12} height={12} />
+            <span>筛选</span>
+            {advancedFilterActive && (
+              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+            )}
+          </button>
+
+          {filterActive && (
+            <button
+              type="button"
+              onClick={() => setFilter(DEFAULT_GRAPH_FILTER)}
+              className="interactive shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent-deep hover:underline"
+            >
+              清除筛选
+            </button>
+          )}
+
+          <div className="mx-0.5 h-3.5 w-px shrink-0 bg-[var(--border-strong)]" />
+
+          <div
+            role="group"
+            aria-label="图谱视觉主题"
+            className="glass-sunken flex items-center gap-0.5 rounded-full p-0.5"
+          >
+            {(['starsea', 'glass'] as GraphThemeMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-label={mode === 'glass' ? '透景琉璃主题' : '深空星海主题'}
+                title={
+                  mode === 'glass'
+                    ? '透景琉璃：跟随全局壁纸与素瓷主题'
+                    : '深空星海：高定天文星云与浑天仪主题'
+                }
+                aria-pressed={themeMode === mode}
+                onClick={() => handleChangeThemeMode(mode)}
+                className={`interactive rounded-full px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${
+                  themeMode === mode
+                    ? 'bg-[var(--surface-raised)] text-accent-deep shadow-sm'
+                    : 'text-ink-tertiary hover:text-ink'
+                }`}
+              >
+                {mode === 'glass' ? '透景' : '星海'}
+              </button>
+            ))}
+          </div>
+
+          <div className="glass-sunken flex items-center gap-0.5 rounded-full p-0.5">
             {(['cluster', 'force'] as GraphLayoutMode[]).map((mode) => (
               <button
                 key={mode}
@@ -595,21 +775,22 @@ export default function MemoryGraphView({
                 aria-label={mode === 'cluster' ? '人格棱体布局' : '力导向布局'}
                 aria-pressed={layoutMode === mode}
                 onClick={() => setLayoutMode(mode)}
-                className={`interactive rounded-[9px] px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 ${
+                className={`interactive rounded-full px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${
                   layoutMode === mode
-                    ? 'bg-[rgba(246,179,107,0.20)] text-accent-deep shadow-[inset_0_0_0_1px_rgba(246,179,107,0.34)]'
+                    ? 'bg-[var(--surface-raised)] text-accent-deep shadow-sm'
                     : 'text-ink-tertiary hover:text-ink'
                 }`}
               >
-                {mode === 'cluster' ? '人格星团' : '力导向'}
+                {mode === 'cluster' ? '星图' : '力导向'}
               </button>
             ))}
           </div>
+
           <ToolbarButton
             accent
             label={
               <>
-                <PlusIcon width={13} height={13} strokeWidth={2.2} />
+                <PlusIcon width={12} height={12} strokeWidth={2.2} />
                 <span>新增记忆</span>
               </>
             }
@@ -618,7 +799,7 @@ export default function MemoryGraphView({
             onClick={() => setAddOpen(true)}
           />
           <ToolbarButton
-            label={demo ? '退出演示' : '星海演示'}
+            label={demo ? '退出演示' : '千星演示'}
             title={demo ? '退出演示数据' : '加载 1000+ 节点的演示数据'}
             active={demo}
             onClick={() => {
@@ -629,377 +810,359 @@ export default function MemoryGraphView({
             }}
           />
           <ToolbarButton
-            label={<RefreshIcon width={13} height={13} />}
+            label={<RefreshIcon width={12.5} height={12.5} />}
             title="重新加载图谱"
             onClick={() => setReloadKey((value) => value + 1)}
           />
           <button
             type="button"
             aria-label="关闭记忆图谱"
+            title="关闭记忆图谱"
             onClick={onClose}
-            className="glass-field interactive inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-ink-secondary hover:text-ink"
+            className="glass-field interactive inline-flex h-7 w-7 items-center justify-center rounded-full text-xs text-ink-secondary hover:text-ink"
           >
             <CloseIcon width={13} height={13} />
-            <span>关闭</span>
           </button>
         </div>
       </header>
 
-      <div className="graph-filters flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white/[0.18] px-4 py-2">
-        <input
-          aria-label="搜索记忆"
-          value={filter.query}
-          onChange={(event) => updateFilter({ query: event.target.value })}
-          placeholder="搜索记忆内容、触发词、会话或实体…"
-          className="glass-sunken h-8 min-w-[190px] flex-[1_1_220px] rounded-xl px-3 text-xs outline-none placeholder:text-ink-tertiary/75"
-        />
-        <GlassSelect
-          ariaLabel="按人格筛选"
-          value={filter.persona ?? ''}
-          options={personaOptions}
-          onChange={(value) =>
-            updateFilter({ persona: value === '' ? null : value })
-          }
-          size="xs"
-        />
-        <GlassSelect
-          ariaLabel="按领域筛选"
-          value={filter.domain ?? ''}
-          options={DOMAIN_OPTIONS}
-          onChange={(value) =>
-            updateFilter({
-              domain: value === '' ? null : (value as GraphDomainFilter),
-              subcategory: null
-            })
-          }
-          size="xs"
-        />
-        <GlassSelect
-          ariaLabel="按子类筛选"
-          value={filter.subcategory ?? ''}
-          options={subcategoryOptions}
-          disabled={filter.domain === 'unclassified'}
-          onChange={(value) =>
-            updateFilter({
-              subcategory: value === '' ? null : (value as MemorySubcategoryId)
-            })
-          }
-          size="xs"
-        />
-        <GlassSelect
-          ariaLabel="按时间范围筛选"
-          value={filter.range}
-          options={RANGE_OPTIONS}
-          onChange={(value) =>
-            updateFilter({ range: value as GraphTimeRange })
-          }
-          size="xs"
-        />
+      {/* 按需展开的悬浮高级筛选抽屉：自右上指令舱下方优雅垂落 */}
+      {filtersOpen && (
+        <div
+          aria-label="筛选条件"
+          className="graph-hud-capsule animate-pop-in absolute right-4 top-14 z-20 flex max-w-[calc(100%-32px)] flex-wrap items-center gap-2 rounded-2xl px-3.5 py-2.5 text-xs"
+        >
+          <GlassSelect
+            ariaLabel="按人格筛选"
+            value={filter.persona ?? ''}
+            onChange={(value) => updateFilter({ persona: value || null })}
+            options={personaOptions}
+            size="xs"
+          />
+          <GlassSelect
+            ariaLabel="按领域筛选"
+            value={filter.domain ?? ''}
+            onChange={(value) =>
+              updateFilter({
+                domain: (value as GraphDomainFilter) || null,
+                subcategory: null
+              })
+            }
+            options={DOMAIN_OPTIONS}
+            size="xs"
+          />
+          <GlassSelect
+            ariaLabel="按子类筛选"
+            value={filter.subcategory ?? ''}
+            onChange={(value) =>
+              updateFilter({
+                subcategory: (value as MemorySubcategoryId) || null
+              })
+            }
+            options={subcategoryOptions}
+            size="xs"
+            disabled={filter.domain === 'unclassified'}
+          />
+          <GlassSelect
+            ariaLabel="按时间范围筛选"
+            value={filter.range}
+            onChange={(value) =>
+              updateFilter({ range: value as GraphTimeRange })
+            }
+            options={RANGE_OPTIONS}
+            size="xs"
+          />
 
-        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-white/[0.03] p-1">
-          {NODE_TYPE_ORDER.map((type: MemoryGraphNodeType) => {
-            const active = filter.types.includes(type)
-            return (
-              <button
-                key={type}
-                type="button"
-                aria-label={`筛选节点类型：${NODE_TYPE_LABEL[type]}`}
-                aria-pressed={active}
-                onClick={() =>
-                  updateFilter({
-                    types: active
+          <div
+            role="group"
+            aria-label="节点类型筛选"
+            className="glass-sunken flex items-center gap-0.5 rounded-full p-0.5"
+          >
+            {NODE_TYPE_ORDER.map((type) => {
+              const checked = filter.types.includes(type)
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={checked}
+                  onClick={() => {
+                    const next: MemoryGraphNodeType[] = checked
                       ? filter.types.filter((item) => item !== type)
                       : [...filter.types, type]
-                  })
-                }
-                className={`interactive flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] transition-colors duration-150 ${
-                  active
-                    ? 'bg-white/[0.12] font-medium text-ink shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]'
-                    : 'text-ink-tertiary hover:bg-white/[0.06] hover:text-ink'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`inline-block h-1.5 w-1.5 shrink-0 ${type === 'episode' ? 'rotate-45 rounded-[1px]' : type === 'entity' ? 'rounded-[2px]' : 'rounded-full'}`}
-                  style={{
-                    backgroundColor: NODE_COLOR[type],
-                    boxShadow: active ? `0 0 8px ${NODE_COLOR[type]}` : 'none',
-                    opacity: active ? 1 : 0.45
+                    updateFilter({ types: next })
                   }}
-                />
-                {NODE_TYPE_LABEL[type]}
-              </button>
-            )
-          })}
+                  className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] transition-colors ${
+                    checked
+                      ? 'bg-[var(--surface-raised)] font-medium text-ink shadow-sm'
+                      : 'text-ink-tertiary hover:text-ink-secondary'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{
+                      backgroundColor: nodeColorPalette[type],
+                      opacity: checked ? 1 : 0.35
+                    }}
+                  />
+                  {NODE_TYPE_LABEL[type]}
+                </button>
+              )
+            })}
+          </div>
+
+          <label className="flex cursor-pointer select-none items-center gap-1.5 px-1 text-[11px] text-ink-secondary">
+            <input
+              type="checkbox"
+              className="glass-check"
+              checked={filter.onlyEnabled}
+              onChange={(event) =>
+                updateFilter({ onlyEnabled: event.target.checked })
+              }
+            />
+            仅启用
+          </label>
+        </div>
+      )}
+
+      {/* 加载错误横幅 */}
+      {loadError && (
+        <div
+          role="alert"
+          className="glass-strong absolute left-1/2 top-16 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-danger px-3.5 py-1.5 text-xs text-danger"
+        >
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => setReloadKey((value) => value + 1)}
+            className="font-medium underline"
+          >
+            重试
+          </button>
+        </div>
+      )}
+
+      {/* 底部居中一体式悬浮星盘坞站：融合时光流速、镜头控制与向上展开图例，释放四角整片深空 */}
+      <div className="graph-dock graph-hud-capsule absolute bottom-4 left-1/2 z-10 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-2 rounded-full px-3 py-1.5">
+        {/* 时光推演 */}
+        <div
+          title="时间流速：向后推演，细节记忆逐渐变淡，核心记忆恒久常亮"
+          className="flex items-center gap-2"
+        >
+          <button
+            type="button"
+            aria-label={playing ? '暂停时间' : '播放时间'}
+            title={playing ? '暂停时间' : '播放时间'}
+            onClick={handleTogglePlaying}
+            className="glass-field interactive flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] text-accent hover:text-accent-deep"
+          >
+            {playing ? '❚❚' : '▶'}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={SIM_MAX_DAYS}
+            step={1}
+            value={Math.round(simDays)}
+            aria-label="模拟时间（天）"
+            onChange={(event) => handleSimChange(Number(event.target.value))}
+            className="glass-range w-28 sm:w-36"
+          />
+          <span className="min-w-[3.25rem] shrink-0 text-right text-[11px] font-medium tabular-nums text-accent-deep">
+            {simDays > 0 ? `+${Math.round(simDays)} 天` : '此刻'}
+          </span>
+          {simReadout !== null && (
+            <span
+              title="细节记忆微光留存率"
+              className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-accent-deep"
+            >
+              留存 {simReadout}%
+            </span>
+          )}
+          <button
+            type="button"
+            aria-label="重置时间"
+            title="重置时间"
+            onClick={handleResetSim}
+            disabled={simDays === 0 && !playing}
+            className="glass-field interactive flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs text-ink-secondary hover:text-ink disabled:opacity-30"
+          >
+            ↺
+          </button>
         </div>
 
-        <label className="flex items-center gap-1.5 rounded-lg px-1.5 text-[11px] text-ink-secondary">
-          <input
-            type="checkbox"
-            className="glass-check"
-            checked={filter.onlyEnabled}
-            onChange={(event) =>
-              updateFilter({ onlyEnabled: event.target.checked })
-            }
-          />
-          仅启用
-        </label>
+        <div className="h-3.5 w-px shrink-0 bg-[var(--border-strong)]" />
 
-        <button
-          type="button"
-          onClick={() => setFilter(DEFAULT_GRAPH_FILTER)}
-          disabled={!filterActive}
-          className="ml-auto rounded-lg px-1.5 py-1 text-[11px] text-ink-tertiary underline-offset-2 hover:text-ink hover:underline disabled:opacity-40"
-        >
-          清除筛选
-        </button>
-      </div>
+        {/* 镜头控制 */}
+        <div className="graph-navigation flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="适应视图"
+            title="适应视图"
+            onClick={() => canvasRef.current?.fit()}
+            className="glass-field interactive flex h-6 w-6 items-center justify-center rounded-full text-xs text-ink-secondary hover:text-ink"
+          >
+            ⤢
+          </button>
+          <button
+            type="button"
+            aria-label="复位 3D 视角"
+            title="复位 3D 视角"
+            onClick={() => canvasRef.current?.resetTilt()}
+            className="glass-field interactive flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold text-ink-secondary hover:text-ink"
+          >
+            3D
+          </button>
+          <button
+            type="button"
+            aria-label="放大"
+            title="放大"
+            onClick={() => canvasRef.current?.zoomIn()}
+            className="glass-field interactive flex h-6 w-6 items-center justify-center rounded-full text-xs text-ink-secondary hover:text-ink"
+          >
+            ＋
+          </button>
+          <button
+            type="button"
+            aria-label="缩小"
+            title="缩小"
+            onClick={() => canvasRef.current?.zoomOut()}
+            className="glass-field interactive flex h-6 w-6 items-center justify-center rounded-full text-xs text-ink-secondary hover:text-ink"
+          >
+            －
+          </button>
+        </div>
 
-      <div className="relative flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1">
-          <GraphCanvas
-            ref={canvasRef}
-            nodes={dataset?.nodes ?? []}
-            edges={dataset?.edges ?? []}
-            positions={positions}
-            visibleNodeIds={visibleNodeIds}
-            visibleEdgeIds={visibleEdgeIds}
-            matchedIds={matchedIds}
-            selectedId={selectedId}
-            pulse={association}
-            simDays={simDays}
-            dataKey={dataKey}
-            onSelect={handleSelect}
-            onNodeMove={handleNodeMove}
-            onBackgroundClick={handleBackgroundClick}
-          />
+        <div className="h-3.5 w-px shrink-0 bg-[var(--border-strong)]" />
 
-          {loadError && (
-            <div
-              role="alert"
-              className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-danger bg-[rgba(163,59,43,0.08)] px-3 py-2 text-xs text-danger"
-            >
-              <span>{loadError}</span>
-              <button
-                type="button"
-                onClick={() => setReloadKey((value) => value + 1)}
-                className="underline"
-              >
-                重试
-              </button>
-            </div>
-          )}
-
-          {stats && (
-            <div className="graph-map-stats pointer-events-none absolute right-4 top-4 rounded-2xl px-3.5 py-3 text-[11px] leading-5 text-ink-secondary">
-              <div className="mb-1.5 flex items-center justify-between gap-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">
-                  图谱概览
-                </p>
-                <span className="h-1.5 w-1.5 rounded-full bg-accent shadow-[0_0_8px_#f6b36b]" />
-              </div>
-              <div className="flex items-end gap-5">
-                <p className="leading-4">
-                  <strong className="text-lg tabular-nums">
-                    {stats.nodeCount}
-                  </strong>{' '}
-                  <span className="text-[10px] text-ink-tertiary">节点</span>
-                </p>
-                <p className="leading-4">
-                  <strong className="text-lg tabular-nums">
-                    {stats.edgeCount}
-                  </strong>{' '}
-                  <span className="text-[10px] text-ink-tertiary">连线</span>
-                </p>
-              </div>
-              <p className="mt-2 border-t border-line pt-1.5 text-[10.5px] text-ink-secondary">
-                记忆 {stats.memoryCount}（核心 {stats.coreCount} · 细节{' '}
-                {stats.detailCount}）
-                <br />
-                时间线 {stats.episodeCount} · 实体 {stats.entityCount} · 关系{' '}
-                {stats.tripleCount}
-              </p>
-              {filterActive && (
-                <p className="mt-1.5 rounded-lg border border-[rgba(246,179,107,0.3)] bg-accent-soft px-2 py-0.5 text-accent-deep">
-                  可见 {visibleNodeIds.size} · 隐藏 {hiddenCount}
-                </p>
-              )}
-            </div>
-          )}
-
-          <details className="graph-legend absolute left-4 top-4 z-10 max-w-[280px] rounded-2xl px-3.5 py-2.5 text-[11px] leading-5 text-ink-tertiary"><summary className="cursor-pointer select-none text-ink-secondary">图例与操作</summary><div className="pt-3">
+        {/* 向上浮现的微缩星图图例 */}
+        <details className="graph-legend relative shrink-0">
+          <summary className="cursor-pointer select-none whitespace-nowrap px-1.5 text-[11px] font-medium text-ink-secondary hover:text-ink">
+            图例
+          </summary>
+          <div className="graph-hud-capsule absolute bottom-10 right-0 z-30 w-64 rounded-2xl p-3 text-[11px] leading-5 text-ink-tertiary">
             <p className="mb-1 text-[10px] font-medium tracking-wide text-ink-secondary">
-              节点
+              天体层级
             </p>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               {NODE_TYPE_ORDER.map((type) => (
                 <span key={type} className="flex items-center gap-1">
                   <span
                     aria-hidden="true"
-                    className={`inline-block h-1.5 w-1.5 ${type === 'episode' ? 'rotate-45 rounded-[1px]' : type === 'entity' ? 'rounded-[2px]' : 'rounded-full'}`}
-                    style={{ backgroundColor: NODE_COLOR[type] }}
+                    className={`inline-block h-1.5 w-1.5 ${
+                      type === 'episode'
+                        ? 'rotate-45 rounded-[1px]'
+                        : type === 'entity'
+                          ? 'rounded-[2px]'
+                          : 'rounded-full'
+                    }`}
+                    style={{ backgroundColor: nodeColorPalette[type] }}
                   />
                   {NODE_TYPE_LABEL[type]}
                 </span>
               ))}
             </div>
             <p className="mb-1 mt-2 border-t border-line pt-1.5 text-[10px] font-medium tracking-wide text-ink-secondary">
-              关系
+              星轨脉络
             </p>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               {(Object.keys(EDGE_LABEL) as MemoryGraphEdgeType[]).map((type) => (
                 <span key={type} className="flex items-center gap-1">
                   <span
                     aria-hidden="true"
-                    className="inline-block h-[2px] w-4 rounded"
-                    style={{ background: EDGE_COLOR[type] }}
+                    className="inline-block h-[1.5px] w-3.5 rounded"
+                    style={{ background: edgeColorPalette[type] }}
                   />
                   {EDGE_LABEL[type]}
                 </span>
               ))}
             </div>
             <p className="mt-2 border-t border-line pt-1.5 text-[10px] text-ink-tertiary">
-              拖拽旋转 · Shift / 中键平移 · 滚轮缩放
+              左键平移 · 右键或 Shift 3D 旋转 · 滚轮缩放 · 双击聚焦
             </p>
-          </div></details>
-
-          <div
-            title="时间流速：向后推演，细节记忆逐渐变淡，核心记忆不变"
-            className="graph-time absolute bottom-4 left-1/2 z-10 flex w-[340px] max-w-[calc(100%-24px)] -translate-x-1/2 flex-col gap-1.5 rounded-2xl px-3.5 py-2.5"
-          >
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label={playing ? '暂停时间' : '播放时间'}
-                title={playing ? '暂停时间' : '播放时间'}
-                onClick={handleTogglePlaying}
-                className="glass-field interactive flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs text-accent hover:text-accent-deep"
-              >
-                {playing ? '❚❚' : '▶'}
-              </button>
-              <input
-                type="range"
-                min={0}
-                max={SIM_MAX_DAYS}
-                step={1}
-                value={Math.round(simDays)}
-                aria-label="模拟时间（天）"
-                onChange={(event) => handleSimChange(Number(event.target.value))}
-                className="min-w-0 flex-1 cursor-pointer accent-[#f6b36b]"
-              />
-              <span className="w-14 shrink-0 text-right text-[11px] font-medium tabular-nums text-accent-deep">
-                {simDays > 0 ? `+${Math.round(simDays)} 天` : '此刻'}
-              </span>
-              <button
-                type="button"
-                aria-label="重置时间"
-                title="重置时间"
-                onClick={handleResetSim}
-                disabled={simDays === 0 && !playing}
-                className="glass-field interactive flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs text-ink-secondary hover:text-ink disabled:opacity-30"
-              >
-                ↺
-              </button>
-            </div>
-            {simReadout !== null && (
-              <p className="flex items-center justify-between text-[11px] text-ink-secondary">
-                <span>细节记忆星光留存</span>
-                <span className="font-semibold tabular-nums text-accent">{simReadout}%</span>
-              </p>
-            )}
           </div>
-
-          <div className="graph-navigation absolute bottom-4 right-4 flex flex-col gap-1.5">
-            <button
-              type="button"
-              aria-label="适应视图"
-              title="适应视图"
-              onClick={() => canvasRef.current?.fit()}
-              className="glass-field interactive flex h-8 w-8 items-center justify-center rounded-xl text-sm text-ink-secondary hover:text-ink"
-            >
-              ⤢
-            </button>
-            <button
-              type="button"
-              aria-label="放大"
-              title="放大"
-              onClick={() => canvasRef.current?.zoomIn()}
-              className="glass-field interactive flex h-8 w-8 items-center justify-center rounded-xl text-sm text-ink-secondary hover:text-ink"
-            >
-              ＋
-            </button>
-            <button
-              type="button"
-              aria-label="缩小"
-              title="缩小"
-              onClick={() => canvasRef.current?.zoomOut()}
-              className="glass-field interactive flex h-8 w-8 items-center justify-center rounded-xl text-sm text-ink-secondary hover:text-ink"
-            >
-              －
-            </button>
-          </div>
-
-          {!dataset && pending && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <p className="glass-soft rounded-xl px-4 py-2 text-xs text-ink-secondary">
-                正在构建记忆图谱…
-              </p>
-            </div>
-          )}
-
-          {dataset && dataset.stats.nodeCount === 0 && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
-              <div className="glass-soft max-w-sm rounded-2xl px-6 py-5 text-center text-sm text-ink-secondary">
-                <p>还没有可展示的记忆。</p>
-                <p className="mt-1 text-xs leading-5 text-ink-tertiary">
-                  先在对话里积累记忆，或点击右上角「演示数据」查看 1000+ 节点的效果。
-                </p>
-              </div>
-            </div>
-          )}
-
-          {dataset &&
-            dataset.stats.nodeCount > 0 &&
-            visibleNodeIds.size === 0 &&
-            filterActive && (
-              <div className="absolute inset-0 flex items-center justify-center px-6">
-                <div className="glass-soft max-w-sm rounded-2xl px-6 py-5 text-center text-sm text-ink-secondary">
-                  <p>没有符合筛选条件的记忆。</p>
-                  <button
-                    type="button"
-                    onClick={() => setFilter(DEFAULT_GRAPH_FILTER)}
-                    className="mt-2 text-xs text-accent underline"
-                  >
-                    清除筛选
-                  </button>
-                </div>
-              </div>
-            )}
-        </div>
-
-        {selectedNode && dataset && (
-          <NodeDetailsPanel
-            node={selectedNode}
-            dataset={dataset}
-            association={association}
-            simDays={simDays}
-            readOnly={demo}
-            onClose={() => setSelectedId(null)}
-            onSelect={setSelectedId}
-            onFocus={handleFocus}
-            onSave={handleSaveMemory}
-            onUpdateRelations={handleUpdateRelations}
-            onDelete={handleDelete}
-          />
-        )}
+        </details>
       </div>
 
+      {/* 状态空态提示浮卡 */}
+      {!dataset && pending && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <p className="graph-hud-capsule rounded-full px-5 py-2.5 text-xs tracking-wide text-ink-secondary">
+            正在校准深空记忆星盘…
+          </p>
+        </div>
+      )}
+
+      {dataset && dataset.stats.nodeCount === 0 && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
+          <div className="graph-hud-capsule pointer-events-auto max-w-sm rounded-3xl px-7 py-6 text-center text-sm text-ink-secondary">
+            <p className="graph-eyebrow mb-1.5">CELESTIAL MEMORY ATLAS</p>
+            <p className="serif text-base font-medium text-ink">
+              还没有可展示的记忆。
+            </p>
+            <p className="mt-1.5 text-xs leading-5 text-ink-tertiary">
+              在对话中自然沉淀长期印记，或立即点亮千星旋臂星系预览。
+            </p>
+            <div className="mt-4 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedId(null)
+                  setAddOpen(false)
+                  setDataset(null)
+                  setDemo(true)
+                }}
+                className="btn-accent interactive rounded-full px-4 py-1.5 text-xs font-medium"
+              >
+                预览千星星系
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {dataset &&
+        dataset.stats.nodeCount > 0 &&
+        visibleNodeIds.size === 0 && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
+            <div className="graph-hud-capsule pointer-events-auto max-w-sm rounded-3xl px-6 py-5 text-center text-sm text-ink-secondary">
+              <p className="serif font-medium text-ink">
+                没有符合筛选条件的记忆。
+              </p>
+              <button
+                type="button"
+                onClick={() => setFilter(DEFAULT_GRAPH_FILTER)}
+                className="interactive mt-2.5 rounded-full bg-accent-soft px-3.5 py-1 text-xs font-medium text-accent-deep hover:underline"
+              >
+                清空条件重试
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* 右侧悬浮磨砂琉璃节点详情卡 */}
+      {dataset && selectedNode && (
+        <NodeDetailsPanel
+          node={selectedNode}
+          dataset={dataset}
+          association={association}
+          simDays={simDays}
+          readOnly={demo}
+          onClose={() => setSelectedId(null)}
+          onSelect={(nodeId) => setSelectedId(nodeId)}
+          onFocus={handleFocus}
+          onSave={handleSaveMemory}
+          onUpdateRelations={handleUpdateRelations}
+          onDelete={handleDelete}
+          onOpenConversation={onOpenConversation}
+        />
+      )}
+
       <AddMemoryDialog
-        open={addOpen}
+        open={addOpen && !demo}
         scopes={dataset?.scopes ?? []}
-        defaultScopeId={
-          selectedNode?.scopeId ?? dataset?.scopes[0]?.id ?? null
-        }
+        defaultScopeId={selectedNode?.scopeId ?? dataset?.scopes[0]?.id ?? null}
+        starsea={starsea}
         onClose={() => setAddOpen(false)}
         onSubmit={handleAddMemory}
       />

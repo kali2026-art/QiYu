@@ -1,7 +1,15 @@
 import { create } from 'zustand'
+import type {
+  AuthBootstrapState,
+  AuthChangePasswordInput,
+  AuthLoginInput,
+  AuthRegisterInput,
+  AuthUserView
+} from '@shared/auth'
 import { normalizeMemoryContent, truncateMemoryContent } from '@shared/memory'
 import { DEFAULT_WALLPAPER_SETTINGS } from '@shared/types'
 import type {
+  AppApi,
   AppConfigView,
   ChatMessage,
   Conversation,
@@ -53,6 +61,7 @@ export type SettingsTab =
   | 'voice'
   | 'appearance'
   | 'qq'
+  | 'account'
 
 export interface ImageProgressState {
   messageId: string
@@ -73,6 +82,10 @@ export interface DiaryEditInput {
 }
 
 export interface ChatState {
+  authInitialized: boolean
+  auth: AuthBootstrapState | null
+  authUser: AuthUserView | null
+  authBusy: boolean
   initialized: boolean
   config: AppConfigView | null
   activeProfile: ModelProfileView | null
@@ -104,6 +117,12 @@ export interface ChatState {
   graphOpen: boolean
   wallpaperUsage: Record<string, number>
   qqStatus: QqStatus
+  bootstrapAuth: () => Promise<void>
+  registerAccount: (input: AuthRegisterInput) => Promise<void>
+  loginAccount: (input: AuthLoginInput) => Promise<void>
+  logoutAccount: () => Promise<void>
+  changePassword: (input: AuthChangePasswordInput) => Promise<void>
+  deleteAccount: (password: string) => Promise<void>
   init: () => Promise<void>
   reloadConfig: () => Promise<void>
   reloadConversations: () => Promise<void>
@@ -204,7 +223,7 @@ export interface ChatState {
   editAndResend: (userMessageId: string, content: string) => Promise<void>
 }
 
-const IPC_PREFIX = /^Error invoking remote method '[^']+': (?:Error: )?/
+const IPC_PREFIX = /^Error invoking remote method '[^']+': (?:(?:App)?Error: )?/
 
 function errorText(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error)
@@ -293,7 +312,9 @@ function scheduleWallpaperSave(settings: WallpaperSettings): void {
   }, WALLPAPER_SAVE_DELAY)
 }
 
-export const useChatStore = create<ChatState>((set, get) => ({
+let boundApi: AppApi | null = null
+
+const EMPTY_USER_WORKSPACE = {
   initialized: false,
   config: null,
   activeProfile: null,
@@ -308,10 +329,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
   imageProgress: {},
   sidebarCollapsed: false,
   settingsOpen: false,
-  settingsTab: 'models',
+  settingsTab: 'models' as SettingsTab,
   draft: '',
   draftImages: [],
-  imageMode: 'chat',
+  imageMode: 'chat' as ComposerMode,
   error: null,
   memory: null,
   memoryOpen: false,
@@ -330,6 +351,94 @@ export const useChatStore = create<ChatState>((set, get) => ({
     lastMessageAt: null,
     handled: 0,
     failed: 0
+  }
+}
+
+export const useChatStore = create<ChatState>((set, get) => ({
+  authInitialized: false,
+  auth: null,
+  authUser: null,
+  authBusy: false,
+  ...EMPTY_USER_WORKSPACE,
+
+  bootstrapAuth: async () => {
+    const auth = await window.api.getAuthState()
+    set({
+      authInitialized: true,
+      auth,
+      authUser: auth.user
+    })
+    if (auth.user) {
+      await get().init()
+    }
+  },
+
+  registerAccount: async (input) => {
+    set({ authBusy: true })
+    try {
+      pendingDeltas.clear()
+      conversationSelectionVersion += 1
+      set({ ...EMPTY_USER_WORKSPACE })
+      const result = await window.api.registerAccount(input)
+      const auth = await window.api.getAuthState()
+      set({ auth, authUser: result.user })
+      await get().init()
+    } finally {
+      set({ authBusy: false })
+    }
+  },
+
+  loginAccount: async (input) => {
+    set({ authBusy: true })
+    try {
+      pendingDeltas.clear()
+      conversationSelectionVersion += 1
+      set({ ...EMPTY_USER_WORKSPACE })
+      const result = await window.api.loginAccount(input)
+      const auth = await window.api.getAuthState()
+      set({ auth, authUser: result.user })
+      await get().init()
+    } finally {
+      set({ authBusy: false })
+    }
+  },
+
+  logoutAccount: async () => {
+    set({ authBusy: true })
+    try {
+      await window.api.logoutAccount()
+      pendingDeltas.clear()
+      conversationSelectionVersion += 1
+      const auth = await window.api.getAuthState()
+      set({
+        ...EMPTY_USER_WORKSPACE,
+        auth,
+        authUser: null
+      })
+    } finally {
+      set({ authBusy: false })
+    }
+  },
+
+  changePassword: async (input) => {
+    await window.api.changePassword(input)
+  },
+
+  deleteAccount: async (password) => {
+    set({ authBusy: true })
+    try {
+      await window.api.deleteAccount(password)
+      pendingDeltas.clear()
+      conversationSelectionVersion += 1
+      const auth = await window.api.getAuthState()
+      set({
+        ...EMPTY_USER_WORKSPACE,
+        auth,
+        authUser: null
+      })
+    } finally {
+      set({ authBusy: false })
+    }
   },
 
   init: async () => {
@@ -368,7 +477,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
       })
     }
 
-    window.api.onChatDelta(({ conversationId, messageId, delta }) => {
+    if (boundApi !== window.api) {
+      boundApi = window.api
+      window.api.onChatDelta(({ conversationId, messageId, delta }) => {
       const existing = pendingDeltas.get(conversationId)
       if (existing && existing.messageId === messageId) {
         existing.delta += delta
@@ -518,6 +629,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         .reloadConversations()
         .then(() => get().reloadCurrentConversation())
     })
+    }
 
     await get().reloadConfig()
     await get().reloadStickers()

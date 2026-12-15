@@ -24,7 +24,9 @@ import type {
   WallpaperSelection,
   WallpaperSettings
 } from '@shared/types'
+import type { AuthBootstrapState, AuthUserView } from '@shared/auth'
 import type { SettingsTab } from '../stores/chatStore'
+import AccountTab from './settings/AccountTab'
 import AppearanceTab from './settings/AppearanceTab'
 import ImageTab from './settings/ImageTab'
 import ModelsTab from './settings/ModelsTab'
@@ -111,13 +113,22 @@ export interface SettingsDialogProps {
   qqStatus: QqStatus
   onSaveQqConfig: (input: QqConfigInput) => Promise<QqStatus>
 
+  authUser?: AuthUserView | null
+  authState?: AuthBootstrapState | null
+  onChangePassword?: (input: {
+    currentPassword: string
+    newPassword: string
+  }) => Promise<void>
+  onLogout?: () => Promise<void>
+  onDeleteAccount?: (password: string) => Promise<void>
+
   initialTab: SettingsTab
   onClose: () => void
 }
 
 type TabId = SettingsTab
 
-const TABS: { id: TabId; label: string }[] = [
+const BASE_TABS: { id: TabId; label: string }[] = [
   { id: 'models', label: '对话模型' },
   { id: 'image', label: '生图服务' },
   { id: 'personas', label: '预设人格' },
@@ -178,9 +189,17 @@ export default function SettingsDialog({
   qqConfig,
   qqStatus,
   onSaveQqConfig,
+  authUser,
+  authState = null,
+  onChangePassword,
+  onLogout,
+  onDeleteAccount,
   initialTab,
   onClose
 }: SettingsDialogProps): JSX.Element {
+  const tabs = authUser
+    ? [...BASE_TABS, { id: 'account' as TabId, label: '账号安全' }]
+    : BASE_TABS
   const [activeTab, setActiveTab] = useState<TabId>(initialTab)
   const dialogRef = useRef<HTMLDivElement>(null)
 
@@ -244,7 +263,7 @@ export default function SettingsDialog({
           aria-label="设置分类"
           className="flex shrink-0 gap-1 border-b border-line/70 bg-[var(--surface-deep)] px-4 py-2"
         >
-          {TABS.map((tab) => (
+          {tabs.map((tab) => (
             <button
               key={tab.id}
               role="tab"
@@ -349,6 +368,20 @@ export default function SettingsDialog({
             onSave={onSaveQqConfig}
           />
         )}
+
+        {activeTab === 'account' &&
+          authUser &&
+          onChangePassword &&
+          onLogout &&
+          onDeleteAccount && (
+            <AccountTab
+              user={authUser}
+              auth={authState}
+              onChangePassword={onChangePassword}
+              onLogout={onLogout}
+              onDeleteAccount={onDeleteAccount}
+            />
+          )}
       </div>
     </div>
   )

@@ -17,8 +17,20 @@ export interface LaunchedApp {
   dataDir: string
 }
 
-export async function launchApp(dataDir?: string): Promise<LaunchedApp> {
-  const dir = dataDir ?? (await mkdtemp(join(tmpdir(), 'ai-chat-e2e-')))
+export interface LaunchOptions {
+  dataDir?: string
+  /** 账号测试专用的选项：保留在登录/注册界面，不自动创建测试账号 */
+  skipAuth?: boolean
+}
+
+export async function launchApp(
+  dataDirOrOptions?: string | LaunchOptions
+): Promise<LaunchedApp> {
+  const opts: LaunchOptions =
+    typeof dataDirOrOptions === 'string'
+      ? { dataDir: dataDirOrOptions }
+      : dataDirOrOptions ?? {}
+  const dir = opts.dataDir ?? (await mkdtemp(join(tmpdir(), 'ai-chat-e2e-')))
 
   const app = await electron.launch({
     args: ['.'],
@@ -31,6 +43,28 @@ export async function launchApp(dataDir?: string): Promise<LaunchedApp> {
 
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
+
+  if (!opts.skipAuth) {
+    // 若进入首次注册/登录界面，则通过真实 UI 完成认证；若已记住登录状态则直接进入主界面
+    const createHeading = page.getByText('创建你的本地账号')
+    const loginHeading = page.getByText('欢迎回到栖语')
+    const newChatBtn = page.getByLabel('新建对话')
+    await expect(createHeading.or(loginHeading).or(newChatBtn)).toBeVisible({
+      timeout: 10000
+    })
+    if (await createHeading.isVisible()) {
+      await page.getByLabel('用户名').fill('test-user')
+      await page.getByLabel('密码', { exact: true }).fill('TestPass123!')
+      await page.getByLabel('确认密码').fill('TestPass123!')
+      await page.getByRole('button', { name: '创建账号并进入栖语' }).click()
+      await expect(newChatBtn).toBeVisible({ timeout: 10000 })
+    } else if (await loginHeading.isVisible()) {
+      await page.getByLabel('用户名').fill('test-user')
+      await page.getByLabel('密码', { exact: true }).fill('TestPass123!')
+      await page.getByRole('button', { name: '登录进入栖语' }).click()
+      await expect(newChatBtn).toBeVisible({ timeout: 10000 })
+    }
+  }
 
   return { app, page, dataDir: dir }
 }
@@ -77,8 +111,21 @@ export async function configureModel(page: Page, baseUrl: string): Promise<void>
   await expect(dialog).toBeHidden()
 }
 
+export async function resolveUserScopedDir(dataDir: string): Promise<string> {
+  const usersDir = join(dataDir, 'users')
+  try {
+    const entries = await readdir(usersDir, { withFileTypes: true })
+    const firstUser = entries.find((e) => e.isDirectory())
+    if (firstUser) return join(usersDir, firstUser.name)
+  } catch {
+    // fallback to dataDir
+  }
+  return dataDir
+}
+
 export async function readConversations(dataDir: string): Promise<Conversation[]> {
-  const dir = join(dataDir, 'conversations')
+  const userDir = await resolveUserScopedDir(dataDir)
+  const dir = join(userDir, 'conversations')
 
   let names: string[]
   try {
@@ -174,7 +221,8 @@ async function collectJsonFiles(dir: string): Promise<string[]> {
 }
 
 export async function readMemoryFiles(dataDir: string): Promise<MemoryFile[]> {
-  const root = join(dataDir, 'memories')
+  const userDir = await resolveUserScopedDir(dataDir)
+  const root = join(userDir, 'memories')
   const files = await collectJsonFiles(root)
 
   return Promise.all(

@@ -11,28 +11,18 @@ import {
 } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { ChatService } from './chat/service'
-import { TurnService } from './chat/turn'
-import { DiaryService } from './diary/service'
-import { DiaryStore } from './diary/store'
+import type { WallpaperSelection } from '../shared/types'
+import { resolveAppDataPaths } from './auth/paths'
+import { SessionManager } from './auth/runtime'
+import { LocalAuthStore } from './auth/store'
 import { registerIpc } from './ipc'
 import { resolveMediaPath } from './media'
-import { exportMemoryArchive } from './memory/archive'
-import { MemoryExtractor } from './memory/extractor'
-import { rebuildMemoryIndex } from './memory/rebuild'
-import { MemoryStore } from './memory/store'
-import { QqService } from './qq/service'
-import type {
-  MemoryArchiveResult,
-  MemoryRebuildResult,
-  WallpaperSelection
-} from '../shared/types'
-import { cleanupStaleTmp, ensureDir } from './storage/fs'
-import { ConfigStore } from './storage/config'
-import { ConversationRepo } from './storage/conversations'
-import { StickerService } from './stickers/service'
-import { VoiceService } from './voice/service'
-import { WallpaperService, type WallpaperImageCodec } from './wallpaper/service'
+import type { SafeStorageLike } from './storage/config'
+import type { WallpaperImageCodec } from './wallpaper/service'
+
+// 确保本机回环地址（Vite dev server、本地 Ollama / SD WebUI / ComfyUI / QQ NapCat）
+// 永远直连，绝不误走系统代理（如 127.0.0.1:10808 未开启时导致 ERR_CONNECTION_REFUSED 白屏）
+app.commandLine.appendSwitch('proxy-bypass-list', '<local>;localhost;127.0.0.1;[::1]')
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -48,7 +38,10 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow: BrowserWindow | null = null
 
-const gotLock = app.requestSingleInstanceLock()
+// 测试隔离环境（AI_CHAT_DATA_DIR）允许并行启动独立实例，不与用户正在使用的桌面端互斥
+const gotLock = process.env.AI_CHAT_DATA_DIR
+  ? true
+  : app.requestSingleInstanceLock()
 
 if (!gotLock) {
   app.quit()
@@ -71,76 +64,36 @@ async function bootstrap(): Promise<void> {
   // 去掉 Windows/Linux 的原生菜单栏，改用渲染层自定义标题条
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
 
-  const dataDir = process.env.AI_CHAT_DATA_DIR ?? app.getPath('userData')
-  const imagesDir = join(dataDir, 'images')
-  const stickersDir = join(dataDir, 'stickers')
-  const wallpapersDir = join(dataDir, 'wallpapers')
-  const voiceDir = join(dataDir, 'voice')
+  const paths = resolveAppDataPaths({
+    isPackaged: app.isPackaged,
+    envDataDir: process.env.AI_CHAT_DATA_DIR,
+    localAppDataDir: process.env.LOCALAPPDATA,
+    roamingAppDataDir: app.getPath('appData')
+  })
 
-  await ensureDir(dataDir)
-  await ensureDir(stickersDir)
-  await ensureDir(wallpapersDir)
-  await ensureDir(voiceDir)
-  await cleanupStaleTmp(dataDir, 24 * 60 * 60 * 1000)
-
-  const configStore = new ConfigStore(dataDir, {
+  const safeStorageAdapter: SafeStorageLike = {
     isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
     encryptString: (text) => safeStorage.encryptString(text),
     decryptString: (buffer) => safeStorage.decryptString(buffer)
-  })
-  await configStore.load()
+  }
 
-  const repo = new ConversationRepo(dataDir)
-  await repo.init()
-
-  const memoryStore = new MemoryStore(dataDir)
-  const chatService = new ChatService()
-  const diaryStore = new DiaryStore(dataDir)
-  const exportArchive = (): Promise<MemoryArchiveResult> =>
-    exportMemoryArchive({ dataDir, memoryStore, repo, configStore })
-  const rebuildIndex = (): Promise<MemoryRebuildResult> =>
-    rebuildMemoryIndex({ dataDir, memoryStore, repo, configStore })
-  const memoryExtractor = new MemoryExtractor({
-    store: memoryStore,
-    repo,
-    configStore,
-    chatService,
-    onUpdated: (conversationId, personaId) => {
-      mainWindow?.webContents.send('memory:updated', {
-        conversationId,
-        personaId
-      })
-    },
-    onArchive: exportArchive,
-    onError: (error) => {
-      console.error('记忆抽取失败', error)
+  const authStore = new LocalAuthStore(paths, safeStorageAdapter)
+  const sessionManager = new SessionManager({
+    paths,
+    authStore,
+    safeStorage: safeStorageAdapter,
+    wallpaperCodec: nativeWallpaperCodec,
+    emit: (channel, payload) => {
+      mainWindow?.webContents.send(channel, payload)
     }
   })
 
-  const diaryService = new DiaryService({
-    store: diaryStore,
-    repo,
-    configStore,
-    chatService,
-    onUpdated: (personaId) => {
-      mainWindow?.webContents.send('diary:updated', { personaId })
-    },
-    onError: (error) => {
-      console.error('日记生成失败', error)
-    }
-  })
-
-  void exportArchive().catch((error) => {
-    console.error('记忆档案导出失败', error)
-  })
+  await sessionManager.bootstrap()
 
   protocol.handle('media', async (request) => {
-    const filePath = resolveMediaPath(request.url, {
-      images: imagesDir,
-      stickers: stickersDir,
-      wallpapers: wallpapersDir,
-      voice: voiceDir
-    })
+    const roots = sessionManager.getMediaRoots()
+    if (!roots) return new Response('Unauthorized', { status: 401 })
+    const filePath = resolveMediaPath(request.url, roots)
     if (!filePath) return new Response('Not found', { status: 404 })
     try {
       return await net.fetch(pathToFileURL(filePath).toString())
@@ -162,95 +115,21 @@ async function bootstrap(): Promise<void> {
     })
   }
 
-  const wallpaperService = new WallpaperService(
-    wallpapersDir,
-    configStore,
-    repo,
-    nativeWallpaperCodec
-  )
-
   const tintTitleBar = (_selection: WallpaperSelection | null): void => {
     // Windows/Linux 已改用无边框透明自绘窗口控制按钮，无需再覆盖原生纯色色块
   }
 
-  const stickerService = new StickerService(stickersDir, configStore)
-  const voiceService = new VoiceService({ config: configStore, voiceDir })
-
-  const emit = (channel: string, payload: unknown): void => {
-    mainWindow?.webContents.send(channel, payload)
-  }
-
-  const turnService = new TurnService({
-    configStore,
-    repo,
-    chatService,
-    stickerService,
-    memoryStore,
-    diaryService,
-    imagesRoot: imagesDir,
-    emit,
-    onTurnComplete: (conversationId, personaId) => {
-      memoryExtractor.schedule(conversationId, personaId)
-    }
-  })
-
-  const qqService = new QqService({
-    dataDir,
-    configStore,
-    repo,
-    turnService,
-    stickerService,
-    voiceService,
-    voiceDir,
-    emit,
-    onStatus: (status) => emit('qq:status', status),
-    log: (message, error) => {
-      console.error(message, error)
-    }
-  })
-
   registerIpc({
-    configStore,
-    repo,
-    turnService,
-    qqService,
-    stickerService,
-    voiceService,
-    wallpaperService,
+    sessionManager,
     tintTitleBar,
-    memoryStore,
-    diaryService,
-    imagesRoot: imagesDir,
-    getWindow: () => mainWindow,
-    exportArchive,
-    rebuildIndex
+    getWindow: () => mainWindow
   })
 
   createWindow()
 
-  // 配置启用时启动 QQ 通道；失败只记录状态，不影响主窗口使用
-  void qqService.restart()
-
-  // 清理超出上限的历史语音缓存，失败只记录日志
-  void voiceService.prune().catch((error) => {
-    console.error('语音缓存清理失败', error)
-  })
-
   app.on('will-quit', () => {
-    void qqService.stop(false)
+    void sessionManager.dispose()
   })
-
-  // 启动后补写缺失的日记，失败只记录日志，不阻塞使用
-  void diaryService.backfill().then(
-    ({ generated, failed }) => {
-      if (generated > 0 || failed > 0) {
-        console.log(`日记补写完成：生成 ${generated} 篇，失败 ${failed} 篇`)
-      }
-    },
-    (error) => {
-      console.error('日记补写失败', error)
-    }
-  )
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -321,10 +200,35 @@ function createWindow(): void {
 
   const devUrl = process.env.ELECTRON_RENDERER_URL
   if (devUrl) {
-    void mainWindow.loadURL(devUrl)
+    loadDevRendererWithRetry(mainWindow, devUrl)
   } else {
     void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
+}
+
+function loadDevRendererWithRetry(
+  win: BrowserWindow,
+  rawUrl: string,
+  attempt = 0
+): void {
+  if (win.isDestroyed()) return
+  // Windows 下优先将 localhost 归一为 127.0.0.1，避免 ::1 / IPv4 双栈不一致引发拒绝连接
+  const targetUrl =
+    attempt % 2 === 1
+      ? rawUrl.replace('://localhost:', '://127.0.0.1:')
+      : rawUrl
+
+  win.loadURL(targetUrl).catch((error) => {
+    if (win.isDestroyed()) return
+    if (attempt < 8) {
+      setTimeout(
+        () => loadDevRendererWithRetry(win, rawUrl, attempt + 1),
+        250
+      )
+    } else {
+      console.error(`Failed to load dev renderer (${targetUrl}):`, error)
+    }
+  })
 }
 
 app.on('window-all-closed', () => {

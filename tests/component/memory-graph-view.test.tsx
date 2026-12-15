@@ -103,4 +103,24 @@ describe('MemoryGraphView regressions', () => {
     expect(screen.queryByText('图谱概览')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '新增记忆' })).toBeDisabled()
   })
+
+  it('支持在深空星海与透景琉璃双主题间切换并持久化偏好', async () => {
+    window.localStorage.removeItem('qiyu:graph-theme-v2')
+    const { unmount } = render(<MemoryGraphView onClose={vi.fn()} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: '新增记忆' })).toBeEnabled())
+
+    const starBtn = screen.getByRole('button', { name: '深空星海主题' })
+    const glassBtn = screen.getByRole('button', { name: '透景琉璃主题' })
+    expect(starBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(glassBtn).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(glassBtn)
+    expect(glassBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(window.localStorage.getItem('qiyu:graph-theme-v2')).toBe('glass')
+
+    unmount()
+    render(<MemoryGraphView onClose={vi.fn()} />)
+    expect(screen.getByRole('button', { name: '透景琉璃主题' })).toHaveAttribute('aria-pressed', 'true')
+    window.localStorage.removeItem('qiyu:graph-theme-v2')
+  })
 })

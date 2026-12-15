@@ -10,6 +10,13 @@ function subscribe<T>(channel: string, callback: (payload: T) => void): () => vo
 }
 
 const api: AppApi = {
+  getAuthState: () => ipcRenderer.invoke('auth:getState'),
+  registerAccount: (input) => ipcRenderer.invoke('auth:register', input),
+  loginAccount: (input) => ipcRenderer.invoke('auth:login', input),
+  logoutAccount: () => ipcRenderer.invoke('auth:logout'),
+  changePassword: (input) => ipcRenderer.invoke('auth:changePassword', input),
+  deleteAccount: (password) =>
+    ipcRenderer.invoke('auth:deleteAccount', { password }),
   getConfig: () => ipcRenderer.invoke('config:get'),
   saveProfile: (profile) => ipcRenderer.invoke('config:saveProfile', profile),
   deleteProfile: (id) => ipcRenderer.invoke('config:deleteProfile', { id }),

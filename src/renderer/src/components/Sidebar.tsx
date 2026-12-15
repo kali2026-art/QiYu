@@ -11,6 +11,7 @@ import {
 
 export interface SidebarProps {
   collapsed: boolean
+  username?: string | null
   conversations: ConversationSummary[]
   currentId: string | null
   onCreate: () => void
@@ -22,10 +23,12 @@ export interface SidebarProps {
   graphOpen: boolean
   onOpenGraph: () => void
   onOpenSettings: () => void
+  onSwitchAccount?: () => void
 }
 
 export default function Sidebar({
   collapsed,
+  username = null,
   conversations,
   currentId,
   onCreate,
@@ -36,7 +39,8 @@ export default function Sidebar({
   onOpenDiary,
   graphOpen,
   onOpenGraph,
-  onOpenSettings
+  onOpenSettings,
+  onSwitchAccount
 }: SidebarProps): JSX.Element {
   const [menuId, setMenuId] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -254,6 +258,28 @@ export default function Sidebar({
           <SlidersSettingsIcon width={15} height={15} />
           {!collapsed && <span>设置</span>}
         </button>
+
+        {username && onSwitchAccount && (
+          <div className="mt-1 flex items-center justify-between gap-1.5 rounded-xl border border-line bg-[var(--surface-card)] px-2.5 py-1.5">
+            {!collapsed && (
+              <span
+                title={username}
+                className="min-w-0 flex-1 truncate text-xs font-medium text-ink"
+              >
+                {username}
+              </span>
+            )}
+            <button
+              type="button"
+              aria-label="切换或退出账号"
+              title="切换或退出账号"
+              onClick={onSwitchAccount}
+              className="shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-medium text-accent-deep transition-colors hover:bg-accent-soft"
+            >
+              {collapsed ? '退' : '切换'}
+            </button>
+          </div>
+        )}
       </div>
     </aside>
   )
